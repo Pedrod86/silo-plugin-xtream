@@ -141,7 +141,7 @@ body.tv{font-size:17px}
     <button class="btn sm" id="pCopy">Copy link</button>
     <button class="btn sm" id="pFs">⛶</button>
   </div>
-  <video id="video" controls playsinline autoplay></video>
+  <video id="video" controls playsinline autoplay poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
   <div class="pmsg" id="pMsg"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -730,7 +730,16 @@ body.tv{font-size:17px}
     renderShell(); toast("Refreshed from your provider");
   };
 
-  if (/SiloApp\/tv/.test(navigator.userAgent)) document.body.classList.add("tv");
+  if (/SiloApp\/tv/.test(navigator.userAgent)) {
+    document.body.classList.add("tv");
+    // The remote drives playback (OK, arrows), so the touch controls and their
+    // play overlay only get in the way on TV.
+    video.removeAttribute("controls");
+    video.addEventListener("pause", function () {
+      if ($("player").classList.contains("open") && !$("pMsg").classList.contains("show") && !video.ended && video.readyState >= 2) msg("⏸ Paused · press OK to play");
+    });
+    video.addEventListener("playing", function () { if (/Paused/.test($("pMsg").textContent)) msg(""); });
+  }
   loadState(false).then(function () {
     renderShell();
     var first = document.querySelector('#tabs button[aria-pressed="true"]');
