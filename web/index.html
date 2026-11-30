@@ -108,6 +108,13 @@ select option{background:#151933}
 .toast.show{opacity:1}
 .setup{max-width:620px;margin:40px auto}
 .setup ol{text-align:left;color:#c9cde6}
+.chan:focus,.ep:focus{outline:none;border-color:var(--acc2);background:var(--panel2);box-shadow:0 0 0 3px rgba(169,147,255,.55)}
+.ep:focus{border-radius:12px}
+.card:focus{outline:none}.card:focus .poster{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(169,147,255,.7);transform:scale(1.04)}
+.card .poster{transition:transform .12s}
+.btn:focus-visible,.tabs button:focus-visible,.cat:focus-visible,.star:focus-visible,select:focus-visible,.search:focus-visible,.close:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+body.tv .btn:focus,body.tv .tabs button:focus,body.tv .cat:focus,body.tv .star:focus,body.tv select:focus,body.tv .search:focus,body.tv .close:focus{outline:3px solid var(--acc2);outline-offset:2px}
+body.tv{font-size:17px}
 @media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.cats{display:none}.catsel{display:block;flex:1;min-width:160px}.sheet .body{flex-direction:column;margin-top:-40px}.sheet .cov{width:110px}.sheet h2{margin-top:4px}.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.chan .num{display:none}}
 </style>
 </head>
@@ -322,7 +329,7 @@ select option{background:#151933}
   function initials(name) { return esc((name || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase() || "TV"); }
 
   function chanHTML(it, idx, list) {
-    return '<div class="chan" data-idx="' + idx + '" data-list="' + list + '" data-id="' + esc(it.id) + '">' +
+    return '<div class="chan" tabindex="0" data-idx="' + idx + '" data-list="' + list + '" data-id="' + esc(it.id) + '">' +
       (it.num ? '<div class="num">' + it.num + "</div>" : "") +
       '<div class="lg">' + (it.icon ? '<img loading="lazy" src="' + esc(src(it.icon)) + '" alt="" onerror="this.remove()">' : initials(it.name)) + "</div>" +
       '<div class="meta"><div class="nm">' + esc(it.name) + "</div>" +
@@ -332,7 +339,7 @@ select option{background:#151933}
 
   function cardHTML(it, type) {
     var sub = [it.year, it.rating ? "★ " + it.rating : ""].filter(Boolean).join(" · ") || (it.category || "");
-    return '<div class="card" data-type="' + type + '" data-id="' + esc(it.id) + '" data-ext="' + esc(it.ext || "") + '" data-name="' + esc(it.name) + '">' +
+    return '<div class="card" tabindex="0" data-type="' + type + '" data-id="' + esc(it.id) + '" data-ext="' + esc(it.ext || "") + '" data-name="' + esc(it.name) + '">' +
       '<div class="poster">' + (it.icon ? '<img loading="lazy" src="' + esc(src(it.icon)) + '" alt="" onerror="this.parentNode.innerHTML=\'<div class=ph>' + esc(it.name).replace(/'/g, "") + '</div>\'">' : '<div class="ph">' + esc(it.name) + "</div>") + "</div>" +
       '<button class="star' + (isFav(type, it.id) ? " on" : "") + '" data-fav="' + type + '" title="Favourite">' + (isFav(type, it.id) ? "★" : "☆") + "</button>" +
       '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(sub) + "</div></div>";
@@ -422,8 +429,33 @@ select option{background:#151933}
   setInterval(applyEPG, 60000);
 
   // ---------- details ----------
-  function openSheet(html) { $("sheet").innerHTML = '<button class="close" id="dClose">✕</button>' + html; $("detail").classList.add("open"); $("dClose").onclick = closeSheet; document.body.style.overflow = "hidden"; }
-  function closeSheet() { $("detail").classList.remove("open"); document.body.style.overflow = ""; }
+  // Each open layer (details, player) adds a history entry, so the Back button
+  // (Android, TV remote, browser) closes it instead of leaving the page.
+  var layers = [];
+  function pushLayer(name) { layers.push(name); try { history.pushState({ xtream: name, depth: layers.length }, ""); } catch (e) {} }
+  function popLayer(name, close) {
+    if (layers.length && layers[layers.length - 1] === name) { try { history.back(); return; } catch (e) {} }
+    close();
+  }
+  window.addEventListener("popstate", function () {
+    var top = layers.pop();
+    if (top === "player" || (!top && $("player").classList.contains("open"))) doClosePlayer();
+    else if (top === "sheet" || (!top && $("detail").classList.contains("open"))) doCloseSheet();
+  });
+  var sheetReturn = null;
+  function openSheet(html) {
+    var wasOpen = $("detail").classList.contains("open");
+    if (!wasOpen) sheetReturn = document.activeElement;
+    $("sheet").innerHTML = '<button class="close" id="dClose">✕</button>' + html; $("detail").classList.add("open"); $("dClose").onclick = closeSheet; document.body.style.overflow = "hidden";
+    if (!wasOpen) pushLayer("sheet");
+    setTimeout(function () { var f = $("dPlay") || $("dClose"); if (f && !$("player").classList.contains("open")) f.focus({ preventScroll: true }); }, 0);
+  }
+  function closeSheet() { popLayer("sheet", doCloseSheet); }
+  function doCloseSheet() {
+    $("detail").classList.remove("open"); document.body.style.overflow = "";
+    if (sheetReturn && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
+    sheetReturn = null;
+  }
   $("detail").onclick = function (e) { if (e.target === $("detail")) closeSheet(); };
 
   function sheetTop(info, fallback) {
@@ -479,7 +511,7 @@ select option{background:#151933}
       $("stabs").querySelectorAll("button").forEach(function (b) { b.classList.toggle("pri", +b.dataset.s === i); });
       var s = seasons[i];
       $("eps").innerHTML = s.episodes.map(function (e, n) {
-        return '<div class="ep" data-n="' + n + '"><div class="th">' + (e.image ? '<img loading="lazy" src="' + esc(src(e.image)) + '" alt="" onerror="this.remove()">' : "E" + e.num) + '</div><div class="m"><b>' +
+        return '<div class="ep" tabindex="0" data-n="' + n + '"><div class="th">' + (e.image ? '<img loading="lazy" src="' + esc(src(e.image)) + '" alt="" onerror="this.remove()">' : "E" + e.num) + '</div><div class="m"><b>' +
           esc("E" + e.num + " · " + (e.title || "Episode " + e.num)) + "</b><small>" + esc([e.duration, e.air].filter(Boolean).join(" · ")) + (e.plot ? " — " + esc(e.plot) : "") + '</small></div><span class="btn sm">▶</span></div>';
       }).join("");
       $("eps").onclick = function (ev) {
@@ -514,13 +546,19 @@ select option{background:#151933}
     msg("");
   }
 
+  var playerReturn = null;
   function openPlayer() {
+    if (!$("player").classList.contains("open")) { playerReturn = document.activeElement; pushLayer("player"); }
     $("player").classList.add("open"); document.body.style.overflow = "hidden"; poke();
+    video.focus({ preventScroll: true });
   }
-  function closePlayer() {
+  function closePlayer() { popLayer("player", doClosePlayer); }
+  function doClosePlayer() {
     stop(); P.live = null; P.queue = null;
     $("player").classList.remove("open"); document.body.style.overflow = $("detail").classList.contains("open") ? "hidden" : "";
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    if (playerReturn && document.contains(playerReturn)) playerReturn.focus({ preventScroll: true });
+    playerReturn = null;
   }
   $("pClose").onclick = closePlayer;
   $("pFs").onclick = function () { var el = $("player"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
@@ -610,13 +648,78 @@ select option{background:#151933}
   function step(d) { if (P.live) zap(d); else if (P.queue) { var n = P.qi + d; if (n >= 0 && n < P.queue.length) playFile(P.queue[n], P.queue, n); } }
   $("pPrev").onclick = function () { step(-1); }; $("pNext").onclick = function () { step(1); };
 
+  // ---------- keyboard and TV remote ----------
+  var ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+  function visible(el) {
+    if (!el.getClientRects().length) return false;
+    var cs = getComputedStyle(el);
+    return cs.visibility !== "hidden" && cs.display !== "none";
+  }
+  function focusables() {
+    var scope = $("detail").classList.contains("open") ? $("sheet") : $("main");
+    return Array.prototype.filter.call(scope.querySelectorAll('button:not([disabled]),a[href],input,select,[tabindex="0"]'), visible);
+  }
+  // Moves focus to the nearest element in a direction, preferring ones in the
+  // same row (left/right) or column (up/down).
+  function moveFocus(dir) {
+    var list = focusables(), cur = document.activeElement;
+    if (!cur || cur === document.body || list.indexOf(cur) < 0) { if (list[0]) { list[0].focus(); list[0].scrollIntoView({ block: "nearest" }); } return true; }
+    var r = cur.getBoundingClientRect(), best = null, bestScore = Infinity;
+    var cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    list.forEach(function (el) {
+      if (el === cur) return;
+      var q = el.getBoundingClientRect(), qx = (q.left + q.right) / 2, qy = (q.top + q.bottom) / 2, primary, secondary, overlap;
+      // A button inside a row (the favourite star) and the row itself: move
+      // sideways between them by their centres.
+      if (cur.contains(el) || el.contains(cur)) {
+        if ((dir === "right" && qx > cx + 1) || (dir === "left" && qx < cx - 1)) {
+          if (bestScore > 0) { bestScore = 0; best = el; }
+        }
+        return;
+      }
+      if (dir === "right") { if (qx <= cx + 1 || q.right <= r.right) return; primary = q.left - r.right; overlap = q.top < r.bottom && q.bottom > r.top; secondary = Math.abs(qy - cy); }
+      else if (dir === "left") { if (qx >= cx - 1 || q.left >= r.left) return; primary = r.left - q.right; overlap = q.top < r.bottom && q.bottom > r.top; secondary = Math.abs(qy - cy); }
+      else if (dir === "down") { if (qy <= cy + 1 || q.bottom <= r.bottom) return; primary = q.top - r.bottom; overlap = q.left < r.right && q.right > r.left; secondary = Math.abs(qx - cx); }
+      else { if (qy >= cy - 1 || q.top >= r.top) return; primary = r.top - q.bottom; overlap = q.left < r.right && q.right > r.left; secondary = Math.abs(qx - cx); }
+      var score = Math.max(primary, 0) + (overlap ? secondary * 0.01 : 1000 + secondary * 2);
+      if (score < bestScore) { bestScore = score; best = el; }
+    });
+    if (!best) return false;
+    best.focus({ preventScroll: true });
+    best.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  }
+
   document.addEventListener("keydown", function (e) {
-    if (!$("player").classList.contains("open")) { if (e.key === "Escape" && $("detail").classList.contains("open")) closeSheet(); return; }
-    if (e.key === "Escape") { if (!document.fullscreenElement) closePlayer(); }
-    else if (P.live && (e.key === "ArrowUp" || e.key === "PageUp")) { e.preventDefault(); zap(-1); }
-    else if (P.live && (e.key === "ArrowDown" || e.key === "PageDown")) { e.preventDefault(); zap(1); }
-    else if (e.key === "f") $("pFs").onclick();
-    poke();
+    var t = e.target, tag = t && t.tagName;
+    if ($("player").classList.contains("open")) {
+      poke();
+      if (e.key === "Escape") { e.preventDefault(); if (!document.fullscreenElement) closePlayer(); return; }
+      // Buttons in the top bar keep their own Enter and arrow keys.
+      if (t && t.closest && t.closest(".ptop") && (e.key === "Enter" || e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+      if (P.live && (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "ChannelUp")) { e.preventDefault(); zap(-1); return; }
+      if (P.live && (e.key === "ArrowDown" || e.key === "PageDown" || e.key === "ChannelDown")) { e.preventDefault(); zap(1); return; }
+      if (!P.live && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "MediaRewind" || e.key === "MediaFastForward")) {
+        e.preventDefault();
+        var back = e.key === "ArrowLeft" || e.key === "MediaRewind";
+        if (isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(video.duration - 1, video.currentTime + (back ? -10 : 30)));
+        return;
+      }
+      if (!P.live && e.key === "ArrowUp") { e.preventDefault(); $("pClose").focus(); return; }
+      if (!P.live && e.key === "ArrowDown") { e.preventDefault(); video.focus({ preventScroll: true }); return; }
+      if (e.key === "Enter" || e.key === " " || e.key === "MediaPlayPause") { e.preventDefault(); if (video.paused) video.play().catch(function () {}); else video.pause(); return; }
+      if (e.key === "f") $("pFs").onclick();
+      return;
+    }
+    if (e.key === "Escape" && $("detail").classList.contains("open")) { e.preventDefault(); closeSheet(); return; }
+    var dir = ARROWS[e.key];
+    if (dir) {
+      // Let text boxes move the cursor sideways.
+      if (tag === "INPUT" && (dir === "left" || dir === "right") && t.value) return;
+      if (moveFocus(dir)) e.preventDefault();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && t && t.matches && t.matches('[tabindex="0"]')) { e.preventDefault(); t.click(); }
   });
   // Close the stream when the tab is closed so it doesn't hold a connection.
   window.addEventListener("pagehide", stop);
@@ -627,7 +730,12 @@ select option{background:#151933}
     renderShell(); toast("Refreshed from your provider");
   };
 
-  loadState(false).then(renderShell);
+  if (/SiloApp\/tv/.test(navigator.userAgent)) document.body.classList.add("tv");
+  loadState(false).then(function () {
+    renderShell();
+    var first = document.querySelector('#tabs button[aria-pressed="true"]');
+    if (first) first.focus({ preventScroll: true });
+  });
 })();
 </script>
 </body>
