@@ -1,0 +1,83 @@
+# Xtream IPTV for Silo
+
+Watch your IPTV subscription inside Silo. Enter the server URL, username and password your provider gave you (the Xtream Codes login most providers use) and you get a page in Silo with:
+
+- **Live TV**: categories, search, channel logos, now/next programme info with a progress bar, and channel up/down (↑ ↓ keys) in the player.
+- **Movies**: poster grid with plot, cast, rating and trailer, sorted by provider order, recently added, A–Z or rating.
+- **Series**: seasons and episodes, playing on to the next episode automatically.
+- **Favourites** for channels, movies and shows (saved in each browser).
+- Your account status, expiry date and connections in use at the top.
+- **VLC**, **Copy link**, **Download** and **M3U playlist** buttons for other players (admins only by default).
+
+## Install
+
+1. Download `silo-plugin-xtream-linux-amd64.zip` (or `linux-arm64` for ARM) from the [latest release](../../releases/latest). Use the file under **Assets**, not "Source code".
+2. In Silo, go to **Admin → Plugins → Upload Plugin** and upload the zip.
+3. Open the plugin's **Settings** and fill in:
+
+| Setting | What to enter |
+|---|---|
+| Server URL | Your provider's server with the port, e.g. `http://line.example.com:8080`. You can also paste a whole `get.php?username=…&password=…` link and the username and password are taken from it. |
+| Username / Password | From your provider. The password is stored as a secret setting. |
+
+4. Open **Xtream IPTV** from Silo's menu.
+
+### Other settings
+
+| Setting | What it does |
+|---|---|
+| Page name | The title at the top of the page (default "IPTV"). |
+| Who can use it | **Admins only** (default) or **Everyone signed in**. Everyone shares your subscription and its connection limit. |
+| Playback | **Through Silo** (default, recommended) or **Direct from provider**. See below. |
+| Direct links | Who sees the VLC, Copy link, Download and M3U buttons: admins (default), everyone, or nobody. These links contain your password. |
+| Hide categories | Comma-separated words, e.g. `adult, xxx`. Any category or channel whose name contains one is hidden everywhere, including M3U files. |
+| User agent | Sent to your provider. The default looks like VLC because many providers only answer media players. Change it only if your provider asks for a specific app. |
+
+## How playback works
+
+Silo plugin pages answer each request with one complete reply, so a plugin can't pipe an endless live stream through Silo. This plugin works around that:
+
+- **Live TV** uses your provider's HLS (`.m3u8`) output. The plugin rewrites each playlist so every few-second segment comes back through Silo, and the page plays it with [hls.js](https://github.com/video-dev/hls.js) (bundled, Apache-2.0). Your account needs `m3u8` in its allowed output formats; almost all do.
+- **Movies and episodes** are fetched in 3 MB pieces as you watch, so seeking works as long as your provider supports byte ranges (Xtream panels do).
+- Because everything goes through your Silo server, an `http://` provider plays fine on an `https://` Silo page, CORS doesn't matter, and the browser never sees your password. Segment and file links are encrypted with a key that changes each time the plugin starts.
+- The video comes from your provider to your Silo server, then to the viewer, so it uses your server's bandwidth. Choose **Direct from provider** to skip that. Browsers often block direct playback (mixed content or missing CORS headers), and the password shows up in the browser's network log.
+- Browsers can't play every file type. MP4 movies play; MKV, AVI and HEVC files often won't, so use **VLC** or **Download** for those.
+- Closing the player stops the stream, so it doesn't keep using one of your connections.
+- The page works in Silo's web app. Silo's TV and mobile apps don't show plugin pages; use the M3U button with an IPTV app (TiviMate, VLC, Kodi) on those devices.
+
+Each viewer counts as one connection to your provider while they watch, and providers cut you off past your limit.
+
+Catch-up/timeshift and a full TV guide grid aren't in this version.
+
+## API
+
+Every route requires a signed-in Silo user and lives under `/api/v2/plugin-content/plugins/<installation>/xtream`:
+
+| Route | Returns |
+|---|---|
+| `GET /` | The page |
+| `GET /api/state[?fresh=1]` | Account status (never the password) and the viewer's permissions. `fresh=1` clears every cache. |
+| `GET /api/categories?type=live\|movie\|series` | Categories with item counts |
+| `GET /api/list?type=&category=&q=&sort=&offset=&limit=` | One page of channels, movies or shows. `ids=1,2,3` fetches specific items. |
+| `GET /api/series?id=` | A show's details, seasons and episodes |
+| `GET /api/movie?id=` | A movie's details |
+| `GET /api/epg?ids=` | Now/next for up to 60 channels |
+| `GET /api/play?type=live\|movie\|episode&id=[&ext=]` | What the player should load, plus a direct `link` if the viewer may see links |
+| `GET /p/<token>` | The stream proxy |
+| `GET /playlist.m3u?type=live\|movie&category=` / `?type=series&id=[&season=]` | An M3U playlist with direct links |
+
+Lists are cached for 15 minutes, account status for 2 and EPG for 5. ↻ Refresh on the page reloads them.
+
+## Build
+
+```sh
+make test                       # vet + tests
+make package                    # dist/silo-plugin-xtream-linux-amd64.zip
+make package GOOS=linux GOARCH=arm64
+```
+
+Needs Go 1.26 and `jq`. To make a release, push a tag that starts with `v`, for example `v1.0.0`. GitHub Actions then attaches the zips for every platform to the release.
+
+## License
+
+MIT. `web/hls.light.min.js` is hls.js 1.6.15, Apache-2.0.

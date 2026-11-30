@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>IPTV</title>
+<style>
+:root{--bg:#070912;--panel:rgba(22,26,48,.72);--panel2:rgba(34,40,72,.7);--line:rgba(150,140,255,.16);--tx:#ecedf8;--mut:#9aa0c0;--acc:#7c5cff;--acc2:#a993ff;--ok:#3ddc97;--warn:#ffb547;--bad:#ff5a6e;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1100px 560px at 0% -10%,#2a1d6e 0,transparent 60%),radial-gradient(900px 520px at 110% 0%,#0f3d55 0,transparent 55%),var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--acc2)}
+.wrap{max-width:1320px;margin:0 auto;padding:18px 16px 70px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:24px;margin:0;display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c5cff,#22c1ee);display:grid;place-items:center;font-size:18px;box-shadow:0 6px 22px rgba(124,92,255,.45)}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:var(--panel2)}
+.btn.pri{background:linear-gradient(135deg,#7c5cff,#5b3df5);border-color:transparent;color:#fff}
+.btn.sm{padding:5px 11px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:default}
+.acct{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mut)}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.pill b{color:var(--tx)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.tabs button{border:0;background:none;padding:7px 14px;border-radius:999px;cursor:pointer;color:var(--mut);font-weight:600;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--panel2);color:var(--tx)}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.search{flex:1;min-width:200px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;outline:none}
+.search:focus,select:focus{border-color:var(--acc)}
+select{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 12px;outline:none}
+select option{background:#151933}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
+#content{min-width:0}
+.cats{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px;max-height:calc(100vh - 24px);overflow:auto}
+.cats input{width:100%;background:rgba(0,0,0,.2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:6px;outline:none}
+.cat{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:9px;cursor:pointer;color:var(--mut)}
+.cat:hover{background:rgba(255,255,255,.04);color:var(--tx)}
+.cat[aria-pressed=true]{background:var(--panel2);color:var(--tx);font-weight:600}
+.cat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat small{opacity:.7;flex:none}
+.catsel{display:none}
+.chans{display:flex;flex-direction:column;gap:6px}
+.chan{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer}
+.chan:hover{border-color:rgba(150,140,255,.4)}
+.chan .lg{width:64px;height:40px;border-radius:8px;background:rgba(255,255,255,.05);flex:none;display:grid;place-items:center;overflow:hidden;font-size:12px;color:var(--mut);font-weight:700}
+.chan .lg img{max-width:100%;max-height:100%;object-fit:contain}
+.chan .num{width:42px;color:var(--mut);font-variant-numeric:tabular-nums;font-size:13px;flex:none;text-align:right}
+.chan .meta{flex:1;min-width:0}
+.chan .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chan .now{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chan .prog{height:3px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;margin-top:4px;max-width:340px}
+.chan .prog i{display:block;height:100%;background:linear-gradient(90deg,#7c5cff,#22c1ee)}
+.star{border:0;background:none;cursor:pointer;font-size:18px;color:var(--mut);padding:4px;flex:none;line-height:1}
+.star.on{color:#ffcc4d}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{cursor:pointer;position:relative}
+.card .poster{aspect-ratio:2/3;border-radius:12px;background:linear-gradient(160deg,#20264a,#121630);overflow:hidden;border:1px solid var(--line);display:grid;place-items:center;text-align:center;padding:0;color:var(--mut);font-size:13px}
+.card .poster img{width:100%;height:100%;object-fit:cover;display:block}
+.card .poster .ph{padding:10px}
+.card:hover .poster{border-color:var(--acc)}
+.card .t{font-weight:600;font-size:14px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.card .s{color:var(--mut);font-size:12px}
+.card .star{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);border-radius:50%;width:30px;height:30px;font-size:16px}
+.badge{font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(124,92,255,.2);color:var(--acc2);margin-left:6px;vertical-align:middle}
+.empty,.err{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:26px;text-align:center;color:var(--mut)}
+.err{color:#ffd0d6;border-color:rgba(255,90,110,.4)}
+.more{text-align:center;padding:16px;color:var(--mut)}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--acc2);border-radius:50%;animation:sp .8s linear infinite;vertical-align:middle}
+@keyframes sp{to{transform:rotate(360deg)}}
+.modal{position:fixed;inset:0;background:rgba(3,4,10,.78);backdrop-filter:blur(6px);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:24px 12px}
+.modal.open{display:flex}
+.sheet{background:#0f1328;border:1px solid var(--line);border-radius:18px;width:min(940px,100%);overflow:hidden;position:relative}
+.sheet .hero{min-height:120px;background-size:cover;background-position:center;position:relative}
+.sheet .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,19,40,.2),#0f1328)}
+.sheet .body{padding:0 22px 22px;margin-top:-70px;position:relative;z-index:1;display:flex;gap:18px}
+.sheet .cov{width:150px;flex:none;border-radius:12px;overflow:hidden;aspect-ratio:2/3;background:#1a1f40;border:1px solid var(--line)}
+.sheet .cov img{width:100%;height:100%;object-fit:cover}
+.sheet h2{margin:60px 0 4px;font-size:24px}
+.sheet .facts{color:var(--mut);font-size:13px;display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.sheet .plot{color:#c9cde6;font-size:14px;margin:8px 0 12px}
+.sheet .acts{display:flex;gap:8px;flex-wrap:wrap}
+.close{position:absolute;top:10px;right:10px;z-index:3;border:0;background:rgba(0,0,0,.55);color:#fff;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:18px}
+.seasons{padding:0 22px 22px}
+.stabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.ep{display:flex;gap:12px;align-items:center;padding:8px;border-radius:12px;cursor:pointer}
+.ep:hover{background:rgba(255,255,255,.04)}
+.ep .th{width:128px;aspect-ratio:16/9;border-radius:8px;background:#1a1f40;flex:none;overflow:hidden;display:grid;place-items:center;color:var(--mut);font-weight:700}
+.ep .th img{width:100%;height:100%;object-fit:cover}
+.ep .m{flex:1;min-width:0}
+.ep .m b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep .m small{color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.player{position:fixed;inset:0;background:#000;z-index:30;display:none;flex-direction:column}
+.player.open{display:flex}
+.player video{flex:1;width:100%;min-height:0;background:#000}
+.ptop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(180deg,rgba(0,0,0,.8),transparent);z-index:2;transition:opacity .3s}
+.ptop .ttl{flex:1;min-width:0}
+.ptop .ttl b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+.ptop .ttl small{color:#c5c8dd;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player.idle .ptop{opacity:0}
+.pmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,12,26,.9);border:1px solid var(--line);border-radius:14px;padding:16px 20px;max-width:min(520px,90vw);text-align:center;z-index:3;display:none}
+.pmsg.show{display:block}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b2045;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.setup{max-width:620px;margin:40px auto}
+.setup ol{text-align:left;color:#c9cde6}
+@media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.cats{display:none}.catsel{display:block;flex:1;min-width:160px}.sheet .body{flex-direction:column;margin-top:-40px}.sheet .cov{width:110px}.sheet h2{margin-top:4px}.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.chan .num{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="logo">📡</span><span id="title">IPTV</span></h1>
+    <div class="acct" id="acct"></div>
+    <div class="spacer"></div>
+    <button class="btn sm" id="refresh" title="Reload lists from your provider">↻ Refresh</button>
+  </header>
+  <div id="main"></div>
+</div>
+
+<div class="modal" id="detail"><div class="sheet" id="sheet"></div></div>
+
+<div class="player" id="player">
+  <div class="ptop">
+    <button class="btn sm" id="pClose">✕ Close</button>
+    <button class="btn sm" id="pPrev" title="Previous channel (↑)">▲</button>
+    <button class="btn sm" id="pNext" title="Next channel (↓)">▼</button>
+    <div class="ttl"><b id="pTitle"></b><small id="pSub"></small></div>
+    <button class="btn sm" id="pVlc">VLC</button>
+    <button class="btn sm" id="pCopy">Copy link</button>
+    <button class="btn sm" id="pFs">⛶</button>
+  </div>
+  <video id="video" controls playsinline autoplay></video>
+  <div class="pmsg" id="pMsg"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var m = location.pathname.match(/^(.*\/xtream)(\/.*)?$/);
+  var BASE = m ? m[1] : location.pathname.replace(/\/$/, "");
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem("xtream:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("xtream:" + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var S = { state: null, tab: store.get("tab", "live"), cat: store.get("cat", {}), q: "", sort: store.get("sort", {}), items: [], total: 0, loading: false, gen: 0, epg: {}, favs: store.get("favs", {}) };
+  var TABS = [["live", "Live TV"], ["movie", "Movies"], ["series", "Series"], ["fav", "Favourites"]];
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function src(p) { if (!p) return ""; return /^https?:/i.test(p) ? p : BASE + "/" + p; }
+  var tt;
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove("show"); }, 3200); }
+
+  async function api(path, params) {
+    var q = params ? "?" + new URLSearchParams(params).toString() : "";
+    var r = await fetch(BASE + path + q, { credentials: "same-origin", headers: { Accept: "application/json" } });
+    var body = null;
+    try { body = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+    return body;
+  }
+
+  // ---------- account ----------
+  function renderAcct() {
+    var st = S.state, el = $("acct");
+    if (!st || !st.account || !st.configured) { el.innerHTML = ""; return; }
+    var a = st.account, parts = [];
+    var ok = !st.error && /active/i.test(a.status || "active");
+    parts.push('<span class="pill"><span class="dot ' + (ok ? "" : "bad") + '"></span><b>' + esc(a.status || (st.error ? "Error" : "Active")) + "</b>" + (a.trial ? " · trial" : "") + "</span>");
+    if (a.expires) {
+      var d = new Date(a.expires * 1000), days = Math.round((a.expires * 1000 - Date.now()) / 864e5);
+      parts.push('<span class="pill"><span class="dot ' + (days < 7 ? "warn" : "") + '"></span>Expires <b>' + d.toLocaleDateString() + "</b>" + (days >= 0 && days < 60 ? " (" + days + " days)" : "") + "</span>");
+    } else if (a.status) parts.push('<span class="pill">No expiry</span>');
+    if (a.max_connections) parts.push('<span class="pill">Connections <b>' + a.active_connections + "/" + a.max_connections + "</b></span>");
+    el.innerHTML = parts.join("");
+  }
+
+  async function loadState(fresh) {
+    try { S.state = await api("/api/state", fresh ? { fresh: 1 } : null); }
+    catch (e) { S.state = { configured: false, error: e.message }; }
+    if (S.state.name) { $("title").textContent = S.state.name; document.title = S.state.name; }
+    renderAcct();
+  }
+
+  // ---------- shell ----------
+  function renderShell() {
+    var st = S.state;
+    if (!st.configured || (st.error && !st.account)) {
+      $("main").innerHTML = '<div class="setup"><div class="err"><b>Can\'t connect to your IPTV provider.</b><br>' + esc(st.error || "") + '</div>' +
+        (st.admin ? '<div class="empty" style="margin-top:12px;text-align:left"><ol><li>Open <b>Admin → Plugins</b> in Silo and pick this plugin\'s <b>Settings</b>.</li><li>Enter the <b>server URL</b> (with port, e.g. <code>http://line.example.com:8080</code>), <b>username</b> and <b>password</b> from your provider.</li><li>Save, then come back and press ↻ Refresh.</li></ol></div>' : "") + "</div>";
+      return;
+    }
+    if (st.error) toast(st.error);
+    $("main").innerHTML =
+      '<div class="bar"><div class="tabs" id="tabs">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '" aria-pressed="' + (S.tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+      '<select class="catsel" id="catsel"></select>' +
+      '<input class="search" id="q" type="search" placeholder="Search…" autocomplete="off">' +
+      '<select id="sort" title="Sort"></select>' +
+      '<a class="btn sm" id="m3u" style="display:none" title="Download an M3U playlist of this category for VLC, Kodi or TiviMate">M3U</a></div>' +
+      '<div class="layout" id="layout"><aside class="cats" id="cats"></aside><section id="content"></section></div>';
+    $("tabs").onclick = function (e) { var b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); };
+    var qt;
+    $("q").oninput = function () { clearTimeout(qt); qt = setTimeout(function () { S.q = $("q").value.trim(); loadItems(); }, 250); };
+    $("catsel").onchange = function () { pickCat($("catsel").value); };
+    $("sort").onchange = function () { S.sort[S.tab] = $("sort").value; store.set("sort", S.sort); loadItems(); };
+    switchTab(S.tab);
+  }
+
+  function switchTab(tab) {
+    S.tab = tab; store.set("tab", tab); S.q = ""; $("q").value = "";
+    document.querySelectorAll("#tabs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.tab === tab); });
+    $("q").placeholder = tab === "live" ? "Search channels…" : tab === "movie" ? "Search movies…" : tab === "series" ? "Search series…" : "Search favourites…";
+    var sorts = tab === "live" ? [["", "Provider order"], ["name", "A–Z"]] : tab === "fav" ? [["", "Added order"], ["name", "A–Z"]] : [["", "Provider order"], ["added", "Recently added"], ["name", "A–Z"], ["rating", "Top rated"]];
+    $("sort").innerHTML = sorts.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + "</option>"; }).join("");
+    $("sort").value = S.sort[tab] || "";
+    if (tab === "fav") { $("layout").style.gridTemplateColumns = "minmax(0,1fr)"; $("cats").style.display = "none"; $("catsel").style.display = "none"; loadItems(); return; }
+    $("layout").style.gridTemplateColumns = ""; $("cats").style.display = ""; $("catsel").style.display = "";
+    loadCats();
+  }
+
+  async function loadCats() {
+    var tab = S.tab, g = ++S.gen;
+    $("cats").innerHTML = '<div class="more"><span class="spin"></span></div>';
+    $("content").innerHTML = '<div class="more"><span class="spin"></span> Loading your ' + (tab === "live" ? "channels" : tab === "movie" ? "movies" : "series") + "… big lists can take a moment the first time.</div>";
+    var res;
+    try { res = await api("/api/categories", { type: tab }); }
+    catch (e) { if (g === S.gen) { $("cats").innerHTML = ""; $("content").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; } return; }
+    if (g !== S.gen) return;
+    var cats = res.categories || [], total = cats.reduce(function (n, c) { return n + c.count; }, 0);
+    S.cats = [{ id: "all", name: "All", count: total }].concat(cats);
+    var cur = S.cat[tab];
+    if (!cur || !S.cats.some(function (c) { return c.id === cur; })) cur = cats.length ? cats[0].id : "all";
+    S.cat[tab] = cur;
+    $("cats").innerHTML = '<input id="catq" placeholder="Filter categories" autocomplete="off"><div id="catlist"></div>';
+    $("catq").oninput = renderCats;
+    $("catlist").onclick = function (e) { var b = e.target.closest(".cat"); if (b) pickCat(b.dataset.id); };
+    $("catsel").innerHTML = S.cats.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + " (" + c.count + ")</option>"; }).join("");
+    renderCats();
+    pickCat(cur, true);
+  }
+
+  function renderCats() {
+    var f = ($("catq") && $("catq").value || "").toLowerCase(), cur = S.cat[S.tab];
+    $("catlist").innerHTML = S.cats.filter(function (c) { return !f || c.name.toLowerCase().indexOf(f) >= 0; }).map(function (c) {
+      return '<button class="cat" data-id="' + esc(c.id) + '" aria-pressed="' + (c.id === cur) + '"><span>' + esc(c.name) + "</span><small>" + c.count + "</small></button>";
+    }).join("");
+  }
+
+  function pickCat(id, noSave) {
+    S.cat[S.tab] = id; if (!noSave) store.set("cat", S.cat);
+    document.querySelectorAll("#catlist .cat").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.id === id); });
+    $("catsel").value = id;
+    var m3u = $("m3u");
+    if (S.state.can_link && S.tab !== "series") { m3u.style.display = ""; m3u.href = BASE + "/playlist.m3u?" + new URLSearchParams({ type: S.tab, category: id }); }
+    else m3u.style.display = "none";
+    loadItems();
+  }
+
+  // ---------- favourites ----------
+  function favKey(type, id) { return type + ":" + id; }
+  function isFav(type, id) { return !!S.favs[favKey(type, id)]; }
+  function toggleFav(type, it) {
+    var k = favKey(type, it.id);
+    if (S.favs[k]) delete S.favs[k]; else S.favs[k] = { type: type, id: it.id, name: it.name, ext: it.ext || "", at: Date.now() };
+    store.set("favs", S.favs);
+    return !!S.favs[k];
+  }
+
+  // ---------- lists ----------
+  async function loadItems(append) {
+    var tab = S.tab, g = append ? S.gen : ++S.gen;
+    if (!append) { S.items = []; S.total = 0; $("content").innerHTML = '<div class="more"><span class="spin"></span></div>'; }
+    S.loading = true;
+    try {
+      if (tab === "fav") { await loadFavs(g); return; }
+      var res = await api("/api/list", { type: tab, category: S.q ? "all" : S.cat[tab] || "all", q: S.q, sort: S.sort[tab] || "", offset: S.items.length, limit: tab === "live" ? 100 : 120 });
+      if (g !== S.gen) return;
+      var start = S.items.length;
+      S.items = S.items.concat(res.items || []); S.total = res.total;
+      renderItems(start);
+      if (tab === "live") loadEPG((res.items || []).map(function (i) { return i.id; }), g);
+    } catch (e) {
+      if (g === S.gen) $("content").innerHTML = '<div class="err">' + esc(e.message) + "</div>";
+    } finally { if (g === S.gen) S.loading = false; }
+  }
+
+  async function loadFavs(g) {
+    var all = Object.keys(S.favs).map(function (k) { return S.favs[k]; });
+    if (S.sort.fav === "name") all.sort(function (a, b) { return a.name.localeCompare(b.name); }); else all.sort(function (a, b) { return a.at - b.at; });
+    var q = S.q.toLowerCase(); if (q) all = all.filter(function (f) { return f.name.toLowerCase().indexOf(q) >= 0; });
+    if (!all.length) { $("content").innerHTML = '<div class="empty">No favourites yet. Tap ☆ on a channel, movie or series to add it here. Favourites are saved in this browser.</div>'; return; }
+    var byType = { live: [], movie: [], series: [] };
+    all.forEach(function (f) { (byType[f.type] = byType[f.type] || []).push(f); });
+    var fresh = {};
+    await Promise.all(Object.keys(byType).filter(function (t) { return byType[t].length; }).map(async function (t) {
+      try {
+        var res = await api("/api/list", { type: t, ids: byType[t].map(function (f) { return f.id; }).join(","), limit: 300 });
+        (res.items || []).forEach(function (i) { fresh[t + ":" + i.id] = i; });
+      } catch (e) {}
+    }));
+    if (g !== S.gen) return;
+    var html = "", sections = [["live", "Channels"], ["movie", "Movies"], ["series", "Series"]];
+    S.favLive = [];
+    sections.forEach(function (sec) {
+      var list = all.filter(function (f) { return f.type === sec[0]; }).map(function (f) { var i = fresh[f.type + ":" + f.id] || { id: f.id, name: f.name, ext: f.ext }; i._type = f.type; return i; });
+      if (!list.length) return;
+      html += '<h3 style="margin:18px 0 10px">' + sec[1] + "</h3>";
+      if (sec[0] === "live") { S.favLive = list; html += '<div class="chans">' + list.map(function (i, n) { return chanHTML(i, n, "fav"); }).join("") + "</div>"; }
+      else html += '<div class="grid">' + list.map(function (i) { return cardHTML(i, sec[0]); }).join("") + "</div>";
+    });
+    $("content").innerHTML = html;
+    bindContent();
+    if (S.favLive.length) loadEPG(S.favLive.map(function (i) { return i.id; }), g);
+  }
+
+  function initials(name) { return esc((name || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase() || "TV"); }
+
+  function chanHTML(it, idx, list) {
+    return '<div class="chan" data-idx="' + idx + '" data-list="' + list + '" data-id="' + esc(it.id) + '">' +
+      (it.num ? '<div class="num">' + it.num + "</div>" : "") +
+      '<div class="lg">' + (it.icon ? '<img loading="lazy" src="' + esc(src(it.icon)) + '" alt="" onerror="this.remove()">' : initials(it.name)) + "</div>" +
+      '<div class="meta"><div class="nm">' + esc(it.name) + "</div>" +
+      '<div class="now" data-epg="' + esc(it.id) + '">' + (it.category ? esc(it.category) : "&nbsp;") + "</div></div>" +
+      '<button class="star' + (isFav("live", it.id) ? " on" : "") + '" data-fav="live" title="Favourite">' + (isFav("live", it.id) ? "★" : "☆") + "</button></div>";
+  }
+
+  function cardHTML(it, type) {
+    var sub = [it.year, it.rating ? "★ " + it.rating : ""].filter(Boolean).join(" · ") || (it.category || "");
+    return '<div class="card" data-type="' + type + '" data-id="' + esc(it.id) + '" data-ext="' + esc(it.ext || "") + '" data-name="' + esc(it.name) + '">' +
+      '<div class="poster">' + (it.icon ? '<img loading="lazy" src="' + esc(src(it.icon)) + '" alt="" onerror="this.parentNode.innerHTML=\'<div class=ph>' + esc(it.name).replace(/'/g, "") + '</div>\'">' : '<div class="ph">' + esc(it.name) + "</div>") + "</div>" +
+      '<button class="star' + (isFav(type, it.id) ? " on" : "") + '" data-fav="' + type + '" title="Favourite">' + (isFav(type, it.id) ? "★" : "☆") + "</button>" +
+      '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(sub) + "</div></div>";
+  }
+
+  function renderItems(start) {
+    var tab = S.tab, c = $("content");
+    if (!S.items.length) { c.innerHTML = '<div class="empty">' + (S.q ? "Nothing matches “" + esc(S.q) + "”." : "Nothing in this category.") + "</div>"; return; }
+    var html = S.items.slice(start).map(function (it, i) { return tab === "live" ? chanHTML(it, start + i, "main") : cardHTML(it, tab); }).join("");
+    if (!start) {
+      c.innerHTML = (S.q ? '<div class="more" style="text-align:left;padding:0 0 10px">' + S.total + " result" + (S.total === 1 ? "" : "s") + "</div>" : "") +
+        '<div class="' + (tab === "live" ? "chans" : "grid") + '" id="list">' + html + '</div><div class="more" id="sentinel"></div>';
+      bindContent();
+    } else $("list").insertAdjacentHTML("beforeend", html);
+    $("sentinel").innerHTML = S.items.length < S.total ? '<span class="spin"></span>' : "";
+    if (S.items.length < S.total) observe();
+    applyEPG();
+  }
+
+  var io;
+  function observe() {
+    if (io) io.disconnect();
+    io = new IntersectionObserver(function (en) {
+      if (en.some(function (e) { return e.isIntersecting; }) && !S.loading && S.items.length < S.total) loadItems(true);
+    }, { rootMargin: "600px" });
+    io.observe($("sentinel"));
+  }
+
+  function itemFor(el) {
+    if (el.dataset.list === "fav") return S.favLive[+el.dataset.idx];
+    if (el.dataset.list === "main") return S.items[+el.dataset.idx];
+    return S.items.find(function (i) { return i.id === el.dataset.id; }) || { id: el.dataset.id, name: el.dataset.name, ext: el.dataset.ext };
+  }
+
+  function bindContent() {
+    $("content").onclick = function (e) {
+      var star = e.target.closest(".star");
+      if (star) {
+        e.stopPropagation();
+        var host = star.closest(".chan,.card"), it = itemFor(host), on = toggleFav(star.dataset.fav, it);
+        star.classList.toggle("on", on); star.textContent = on ? "★" : "☆";
+        toast(on ? "Added to favourites" : "Removed from favourites");
+        return;
+      }
+      var ch = e.target.closest(".chan");
+      if (ch) { var list = ch.dataset.list === "fav" ? S.favLive : S.items; playLive(list, +ch.dataset.idx); return; }
+      var card = e.target.closest(".card");
+      if (card) { var it2 = itemFor(card); if (card.dataset.type === "movie") openMovie(it2); else openSeries(it2); }
+    };
+  }
+
+  // ---------- EPG ----------
+  async function loadEPG(ids, g) {
+    ids = ids.filter(function (id) { return !S.epg[id]; });
+    for (var i = 0; i < ids.length; i += 40) {
+      try {
+        var res = await api("/api/epg", { ids: ids.slice(i, i + 40).join(",") });
+        if (g !== S.gen) return;
+        Object.keys(res.epg || {}).forEach(function (k) { S.epg[k] = res.epg[k]; });
+        ids.slice(i, i + 40).forEach(function (k) { if (!S.epg[k]) S.epg[k] = []; });
+        applyEPG();
+      } catch (e) { return; }
+    }
+  }
+  function nowNext(id) {
+    var list = S.epg[id] || [], t = Date.now() / 1000, now = null, next = null;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (p.start <= t && (!p.stop || p.stop > t)) now = p; else if (p.start > t && !next) next = p;
+    }
+    return { now: now, next: next };
+  }
+  function hm(ts) { return new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  function applyEPG() {
+    document.querySelectorAll("[data-epg]").forEach(function (el) {
+      var nn = nowNext(el.dataset.epg);
+      if (!nn.now && !nn.next) return;
+      var html = "";
+      if (nn.now) {
+        var pct = nn.now.stop ? Math.min(100, Math.max(0, (Date.now() / 1000 - nn.now.start) / (nn.now.stop - nn.now.start) * 100)) : 0;
+        html = "<b style='color:var(--tx);font-weight:500'>" + esc(nn.now.title) + "</b>" + (nn.next ? " · Next " + hm(nn.next.start) + " " + esc(nn.next.title) : "") +
+          '<div class="prog"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
+      } else html = "Next " + hm(nn.next.start) + " " + esc(nn.next.title);
+      el.innerHTML = html;
+    });
+  }
+  setInterval(applyEPG, 60000);
+
+  // ---------- details ----------
+  function openSheet(html) { $("sheet").innerHTML = '<button class="close" id="dClose">✕</button>' + html; $("detail").classList.add("open"); $("dClose").onclick = closeSheet; document.body.style.overflow = "hidden"; }
+  function closeSheet() { $("detail").classList.remove("open"); document.body.style.overflow = ""; }
+  $("detail").onclick = function (e) { if (e.target === $("detail")) closeSheet(); };
+
+  function sheetTop(info, fallback) {
+    var facts = [info.year, info.rating ? "★ " + info.rating : "", info.duration, info.genre].filter(Boolean);
+    return '<div class="hero" style="' + (info.backdrop ? "background-image:url('" + esc(src(info.backdrop)) + "')" : "") + '"></div><div class="body">' +
+      '<div class="cov">' + (info.cover || fallback.icon ? '<img src="' + esc(src(info.cover || fallback.icon)) + '" alt="">' : "") + "</div>" +
+      '<div style="flex:1;min-width:0"><h2>' + esc(info.name || fallback.name) + '</h2><div class="facts">' + facts.map(function (f) { return "<span>" + esc(f) + "</span>"; }).join("") + "</div>" +
+      (info.plot ? '<div class="plot">' + esc(info.plot) + "</div>" : "") +
+      (info.cast ? '<div class="facts"><span>Cast: ' + esc(info.cast) + "</span></div>" : "") +
+      (info.director ? '<div class="facts"><span>Director: ' + esc(info.director) + "</span></div>" : "") +
+      '<div class="acts" id="dActs"></div></div></div>';
+  }
+
+  async function openMovie(it) {
+    openSheet('<div class="more" style="padding:60px"><span class="spin"></span></div>');
+    var info = {};
+    try { info = await api("/api/movie", { id: it.id }); } catch (e) { toast(e.message); }
+    var ext = info.ext || it.ext || "mp4";
+    openSheet(sheetTop(info, it));
+    var acts = $("dActs");
+    acts.innerHTML = '<button class="btn pri" id="dPlay">▶ Play</button>' + (info.trailer ? '<a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + encodeURIComponent(info.trailer) + '">Trailer</a>' : "") + '<span id="dLinks"></span>';
+    $("dPlay").onclick = function () { playFile({ type: "movie", id: it.id, ext: ext, title: info.name || it.name, sub: [info.year, ext.toUpperCase()].filter(Boolean).join(" · ") }); };
+    addLinks({ type: "movie", id: it.id, ext: ext, name: info.name || it.name });
+  }
+
+  async function addLinks(o) {
+    if (!S.state.can_link) return;
+    try {
+      var r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext || "" });
+      if (!r.link) return;
+      var el = $("dLinks"); if (!el) return;
+      el.style.display = "contents";
+      el.innerHTML = '<a class="btn" href="vlc://' + esc(r.link) + '">VLC</a><button class="btn" id="dCopy">Copy link</button><a class="btn" href="' + esc(r.link) + '" download>Download</a>';
+      $("dCopy").onclick = function () { copy(r.link); };
+    } catch (e) {}
+  }
+
+  function copy(text) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast("Link copied. It contains your IPTV password, so keep it private."); }, function () { prompt("Copy this link:", text); });
+  }
+
+  async function openSeries(it) {
+    openSheet('<div class="more" style="padding:60px"><span class="spin"></span></div>');
+    var info;
+    try { info = await api("/api/series", { id: it.id }); } catch (e) { openSheet('<div class="err" style="margin:50px 20px">' + esc(e.message) + "</div>"); return; }
+    var seasons = info.seasons || [];
+    openSheet(sheetTop(info, it) + '<div class="seasons"><div class="stabs" id="stabs"></div><div id="eps"></div></div>');
+    if (!seasons.length) { $("eps").innerHTML = '<div class="empty">Your provider has no episodes for this series yet.</div>'; return; }
+    var cur = 0;
+    $("stabs").innerHTML = seasons.map(function (s, i) { return '<button class="btn sm" data-s="' + i + '">' + esc(s.name) + " (" + s.episodes.length + ")</button>"; }).join("");
+    function show(i) {
+      cur = i;
+      $("stabs").querySelectorAll("button").forEach(function (b) { b.classList.toggle("pri", +b.dataset.s === i); });
+      var s = seasons[i];
+      $("eps").innerHTML = s.episodes.map(function (e, n) {
+        return '<div class="ep" data-n="' + n + '"><div class="th">' + (e.image ? '<img loading="lazy" src="' + esc(src(e.image)) + '" alt="" onerror="this.remove()">' : "E" + e.num) + '</div><div class="m"><b>' +
+          esc("E" + e.num + " · " + (e.title || "Episode " + e.num)) + "</b><small>" + esc([e.duration, e.air].filter(Boolean).join(" · ")) + (e.plot ? " — " + esc(e.plot) : "") + '</small></div><span class="btn sm">▶</span></div>';
+      }).join("");
+      $("eps").onclick = function (ev) {
+        var row = ev.target.closest(".ep"); if (!row) return;
+        playEpisodes(info, s, +row.dataset.n);
+      };
+      var acts = $("dActs");
+      acts.innerHTML = '<button class="btn pri" id="dPlay">▶ Play S' + s.season + "E" + (s.episodes[0] ? s.episodes[0].num : 1) + "</button>" +
+        (S.state.can_link ? '<a class="btn" href="' + BASE + "/playlist.m3u?" + new URLSearchParams({ type: "series", id: it.id, season: s.season }) + '">M3U (season)</a>' : "");
+      $("dPlay").onclick = function () { playEpisodes(info, s, 0); };
+    }
+    $("stabs").onclick = function (e) { var b = e.target.closest("button"); if (b) show(+b.dataset.s); };
+    show(0);
+  }
+
+  function playEpisodes(info, season, n) {
+    var list = season.episodes.map(function (e) {
+      return { type: "episode", id: e.id, ext: e.ext || "mp4", title: info.name + " · S" + season.season + "E" + e.num, sub: e.title || "" };
+    });
+    playFile(list[n], list, n);
+  }
+
+  // ---------- player ----------
+  var P = { hls: null, live: null, idx: 0, file: null, queue: null, qi: 0, link: null, idleT: null };
+  var video = $("video");
+
+  function msg(html) { var el = $("pMsg"); if (html) { el.innerHTML = html; el.classList.add("show"); } else el.classList.remove("show"); }
+
+  function stop() {
+    if (P.hls) { try { P.hls.destroy(); } catch (e) {} P.hls = null; }
+    video.pause(); video.removeAttribute("src"); try { video.load(); } catch (e) {}
+    msg("");
+  }
+
+  function openPlayer() {
+    $("player").classList.add("open"); document.body.style.overflow = "hidden"; poke();
+  }
+  function closePlayer() {
+    stop(); P.live = null; P.queue = null;
+    $("player").classList.remove("open"); document.body.style.overflow = $("detail").classList.contains("open") ? "hidden" : "";
+    if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+  }
+  $("pClose").onclick = closePlayer;
+  $("pFs").onclick = function () { var el = $("player"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
+  $("pVlc").onclick = function () { if (P.link) location.href = "vlc://" + P.link; };
+  $("pCopy").onclick = function () { if (P.link) copy(P.link); };
+  function poke() { $("player").classList.remove("idle"); clearTimeout(P.idleT); P.idleT = setTimeout(function () { if (!video.paused) $("player").classList.add("idle"); }, 3500); }
+  $("player").addEventListener("mousemove", poke); $("player").addEventListener("touchstart", poke, { passive: true });
+
+  var hlsReady = null;
+  function loadHls() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (!hlsReady) hlsReady = new Promise(function (res, rej) { var s = document.createElement("script"); s.src = BASE + "/hls.js"; s.onload = function () { res(window.Hls); }; s.onerror = rej; document.head.appendChild(s); });
+    return hlsReady;
+  }
+
+  function setLinks(link) {
+    P.link = link || null;
+    $("pVlc").style.display = link ? "" : "none"; $("pCopy").style.display = link ? "" : "none";
+  }
+
+  function liveHelp(extra) {
+    return "<b>This channel won't play.</b><br><small style='color:var(--mut)'>" + esc(extra || "") + "<br>The channel may be offline, or your account may be at its connection limit." + (S.state.can_link ? " Try VLC." : "") + "</small>";
+  }
+
+  async function playLive(list, idx) {
+    var it = list[idx]; if (!it) return;
+    P.live = list; P.idx = idx; P.queue = null;
+    stop(); openPlayer();
+    $("pPrev").style.display = list.length > 1 ? "" : "none"; $("pNext").style.display = list.length > 1 ? "" : "none";
+    $("pTitle").textContent = (it.num ? it.num + " · " : "") + it.name;
+    var nn = nowNext(it.id); $("pSub").textContent = nn.now ? "Now: " + nn.now.title + (nn.next ? " · Next " + hm(nn.next.start) + " " + nn.next.title : "") : "";
+    if (!S.epg[it.id]) loadEPG([it.id], S.gen).then(function () { if (P.live === list && P.idx === idx) { var x = nowNext(it.id); $("pSub").textContent = x.now ? "Now: " + x.now.title + (x.next ? " · Next " + hm(x.next.start) + " " + x.next.title : "") : ""; } });
+    msg('<span class="spin"></span> Tuning…');
+    var r;
+    try { r = await api("/api/play", { type: "live", id: it.id }); } catch (e) { msg(liveHelp(e.message)); return; }
+    if (P.live !== list || P.idx !== idx) return;
+    setLinks(r.link);
+    if (S.state.hls === false && !r.direct) { msg(liveHelp("Your provider doesn't allow HLS (.m3u8) on this account, which browser playback needs.")); return; }
+    var url = src(r.hls);
+    var Hls = null;
+    try { Hls = await loadHls(); } catch (e) {}
+    if (P.live !== list || P.idx !== idx) return;
+    if (Hls && Hls.isSupported()) {
+      var h = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 3, maxBufferLength: 30, backBufferLength: 30, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 4 });
+      P.hls = h;
+      h.on(Hls.Events.MANIFEST_PARSED, function () { msg(""); video.play().catch(function () {}); });
+      var fatalCount = 0;
+      h.on(Hls.Events.ERROR, function (_, d) {
+        if (!d.fatal) return;
+        fatalCount++;
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && fatalCount < 3) { h.recoverMediaError(); return; }
+        var detail = "";
+        if (d.response && d.response.data) { try { detail = JSON.parse(d.response.data).error || ""; } catch (e) {} }
+        if (!detail && d.response && d.response.code) detail = "HTTP " + d.response.code;
+        stop(); msg(liveHelp(detail || d.details));
+      });
+      h.loadSource(url); h.attachMedia(video);
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = url;
+      video.onloadedmetadata = function () { msg(""); };
+      video.play().catch(function () {});
+    } else msg(liveHelp("This browser can't play HLS."));
+  }
+  function zap(d) { if (!P.live) return; var n = (P.idx + d + P.live.length) % P.live.length; playLive(P.live, n); }
+  $("pPrev").onclick = function () { zap(-1); }; $("pNext").onclick = function () { zap(1); };
+
+  async function playFile(o, queue, qi) {
+    P.live = null; P.queue = queue || null; P.qi = qi || 0;
+    stop(); openPlayer();
+    var hasQ = queue && queue.length > 1;
+    $("pPrev").style.display = hasQ ? "" : "none"; $("pNext").style.display = hasQ ? "" : "none";
+    $("pTitle").textContent = o.title; $("pSub").textContent = o.sub || "";
+    msg('<span class="spin"></span> Loading…');
+    var r;
+    try { r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext }); } catch (e) { msg("<b>Can't play this.</b><br><small>" + esc(e.message) + "</small>"); return; }
+    setLinks(r.link);
+    P.file = o;
+    video.onloadedmetadata = function () { msg(""); };
+    video.onerror = function () {
+      var code = video.error ? video.error.code : 0;
+      msg("<b>This file won't play in the browser.</b><br><small style='color:var(--mut)'>" + (r.browser_friendly ? "The server may be refusing it, or your account may be at its connection limit." : esc((r.ext || "").toUpperCase()) + " files often use formats browsers can't play.") + (S.state.can_link ? " Open it in VLC instead." : "") + (code ? " (code " + code + ")" : "") + "</small>");
+    };
+    video.onended = function () { if (P.queue && P.qi < P.queue.length - 1) { P.qi++; playFile(P.queue[P.qi], P.queue, P.qi); } };
+    video.src = src(r.file);
+    video.play().catch(function () {});
+  }
+  function step(d) { if (P.live) zap(d); else if (P.queue) { var n = P.qi + d; if (n >= 0 && n < P.queue.length) playFile(P.queue[n], P.queue, n); } }
+  $("pPrev").onclick = function () { step(-1); }; $("pNext").onclick = function () { step(1); };
+
+  document.addEventListener("keydown", function (e) {
+    if (!$("player").classList.contains("open")) { if (e.key === "Escape" && $("detail").classList.contains("open")) closeSheet(); return; }
+    if (e.key === "Escape") { if (!document.fullscreenElement) closePlayer(); }
+    else if (P.live && (e.key === "ArrowUp" || e.key === "PageUp")) { e.preventDefault(); zap(-1); }
+    else if (P.live && (e.key === "ArrowDown" || e.key === "PageDown")) { e.preventDefault(); zap(1); }
+    else if (e.key === "f") $("pFs").onclick();
+    poke();
+  });
+  // Close the stream when the tab is closed so it doesn't hold a connection.
+  window.addEventListener("pagehide", stop);
+
+  $("refresh").onclick = async function () {
+    var b = this; b.disabled = true; S.epg = {};
+    await loadState(true); b.disabled = false;
+    renderShell(); toast("Refreshed from your provider");
+  };
+
+  loadState(false).then(renderShell);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+{
+  "plugin_id": "community.xtream-iptv",
+  "version": "1.0.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "category": "Video/LiveTV",
+  "presentation": {
+    "display_name": "Xtream IPTV",
+    "summary": "Sign in with your IPTV provider's Xtream Codes details and watch live TV, movies and series inside Silo.",
+    "description_markdown": "Watch your IPTV subscription in Silo using the Xtream Codes API that most providers give you.\n\n- **Live TV** with categories, search, channel logos, now/next programme info and channel up/down.\n- **Movies** and **Series** with posters, plots, seasons and episodes.\n- **Favourites** for channels, movies and shows.\n- Streams play **through your Silo server**, so an http-only provider still plays on an https Silo page.\n- **VLC**, copy-link and **M3U playlist** buttons for other players (admins only by default).\n\nYour password is stored as a secret setting and never reaches the browser unless you turn on direct links.",
+    "setup_markdown": "1. Install the plugin and open its **Settings**.\n2. Enter your provider's **server URL** (with the port, e.g. `http://line.example.com:8080`), **username** and **password**. You can also paste a full `get.php?username=...&password=...` link into the server URL box.\n3. Choose who can use the page (**Admins only** by default).\n4. Open **Xtream IPTV** from the menu.",
+    "publisher_name": "Peter",
+    "license_spdx": "MIT"
+  },
+  "supported_platforms": [
+    {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64"
+    },
+    {
+      "os": "darwin",
+      "arch": "arm64"
+    },
+    {
+      "os": "freebsd",
+      "arch": "amd64"
+    }
+  ],
+  "capabilities": [
+    {
+      "type": "http_routes.v1",
+      "id": "xtream",
+      "display_name": "Xtream IPTV",
+      "description": "IPTV page, JSON API, stream proxy and M3U playlists."
+    }
+  ],
+  "http_routes": [
+    {
+      "id": "page",
+      "method": "GET",
+      "path": "/xtream",
+      "access": "authenticated",
+      "navigable": true,
+      "navigation_kind": "user",
+      "navigation_label": "Xtream IPTV"
+    },
+    {
+      "id": "api",
+      "method": "GET",
+      "path": "/xtream/*",
+      "access": "authenticated"
+    }
+  ],
+  "global_config_schema": [
+    {
+      "key": "server_url",
+      "title": "Server URL",
+      "description": "Your provider's Xtream Codes server, with the port, e.g. http://line.example.com:8080. A full get.php or player_api.php link also works.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Server URL",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "http://line.example.com:8080",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "username",
+      "title": "Username",
+      "description": "Your Xtream Codes username.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Username",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "password",
+      "title": "Password",
+      "description": "Your Xtream Codes password. Stored as a secret.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Password",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true,
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "display_name",
+      "title": "Page name",
+      "description": "What the page is called at the top. Defaults to IPTV.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Name",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "IPTV"
+          }
+        ]
+      }
+    },
+    {
+      "key": "access",
+      "title": "Who can use it",
+      "description": "Admins only: only Silo admins see the page. Everyone signed in: every Silo user can watch, using your subscription and its connection limit.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Access",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "admins",
+            "options": [
+              {
+                "value": "admins",
+                "label": "Admins only"
+              },
+              {
+                "value": "everyone",
+                "label": "Everyone signed in"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "playback",
+      "title": "Playback",
+      "description": "Through Silo (recommended): streams pass through your Silo server, so http providers play on https Silo and no password reaches the browser. Direct: the browser fetches from your provider itself; less load on Silo but often blocked by the browser, and the password is visible in the page's network requests.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Playback",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "proxy",
+            "options": [
+              {
+                "value": "proxy",
+                "label": "Through Silo"
+              },
+              {
+                "value": "direct",
+                "label": "Direct from provider"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "direct_links",
+      "title": "Direct links",
+      "description": "Who sees VLC, Copy link, Download and M3U buttons. These links contain your password.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Show to",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "admins",
+            "options": [
+              {
+                "value": "admins",
+                "label": "Admins only"
+              },
+              {
+                "value": "everyone",
+                "label": "Everyone signed in"
+              },
+              {
+                "value": "off",
+                "label": "Nobody"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "hide_categories",
+      "title": "Hide categories",
+      "description": "Comma-separated words. Categories (and channels) whose name contains one are hidden, e.g. adult, xxx, 24/7.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Words",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "adult, xxx"
+          }
+        ]
+      }
+    },
+    {
+      "key": "user_agent",
+      "title": "User agent",
+      "description": "Sent to your provider. Leave empty for the default (VLC). Change it only if your provider asks for a specific app.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "User agent",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "VLC/3.0.21 LibVLC/3.0.21"
+          }
+        ]
+      }
+    }
+  ]
+}
