@@ -593,6 +593,18 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 			out["link_hls"] = hlsURL
 			out["user_agent"] = c.UserAgent()
 		}
+		// The channel logo (through the proxy), for Silo+'s recently watched row.
+		if items, err := h.items(r.Context(), c, xtream.Live); err == nil {
+			for _, it := range items {
+				if it.ID == id {
+					if ic := h.icon(it.rawIcon); ic != "" {
+						out["icon"] = ic
+					}
+					out["name"] = it.Name
+					break
+				}
+			}
+		}
 	case "movie", "episode":
 		var raw string
 		if typ == "movie" {
