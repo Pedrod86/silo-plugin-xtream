@@ -97,6 +97,8 @@ select option{background:#151933}
 .player{position:fixed;inset:0;background:#000;z-index:30;display:none;flex-direction:column}
 .player.open{display:flex}
 .player video{flex:1;width:100%;min-height:0;background:#000}
+/* Android's built-in big play overlay sticks on HLS video; the page has its own controls. */
+.player video::-webkit-media-controls-overlay-play-button,.player video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none;opacity:0}
 .ptop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(180deg,rgba(0,0,0,.8),transparent);z-index:2;transition:opacity .3s}
 .ptop .ttl{flex:1;min-width:0}
 .ptop .ttl b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
