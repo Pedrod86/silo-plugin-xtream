@@ -635,6 +635,7 @@ body.tv{font-size:17px}
   function msg(html) { var el = $("pMsg"); if (html) { el.innerHTML = html; el.classList.add("show"); } else el.classList.remove("show"); }
 
   function stop() {
+    if (/Paused/.test($("pMsg").textContent)) msg("");
     if (P.hls) { try { P.hls.destroy(); } catch (e) {} P.hls = null; }
     video.pause(); video.removeAttribute("src"); try { video.load(); } catch (e) {}
     msg("");
@@ -818,7 +819,12 @@ body.tv{font-size:17px}
       }
       if (!P.live && e.key === "ArrowUp") { e.preventDefault(); $("pClose").focus(); return; }
       if (!P.live && e.key === "ArrowDown") { e.preventDefault(); video.focus({ preventScroll: true }); return; }
-      if (e.key === "Enter" || e.key === " " || e.key === "MediaPlayPause") { e.preventDefault(); if (video.paused) video.play().catch(function () {}); else video.pause(); return; }
+      if (e.key === "Enter" || e.key === " " || e.key === "MediaPlayPause") {
+        e.preventDefault();
+        if (video.paused) video.play().catch(function () {});
+        else { video.pause(); if (window.__userPaused) window.__userPaused(); }
+        return;
+      }
       if (e.key === "f") $("pFs").onclick();
       return;
     }
@@ -850,10 +856,14 @@ body.tv{font-size:17px}
     // The remote drives playback (OK, arrows), so the touch controls and their
     // play overlay only get in the way on TV.
     video.removeAttribute("controls");
-    video.addEventListener("pause", function () {
-      if ($("player").classList.contains("open") && !$("pMsg").classList.contains("show") && !video.ended && video.readyState >= 2) msg("⏸ Paused · press OK to play");
-    });
-    video.addEventListener("playing", function () { if (/Paused/.test($("pMsg").textContent)) msg(""); });
+    // A short "Paused" note, only for a pause you asked for (OK on the remote).
+    // Changing channel also pauses the old stream, so that must not trigger it.
+    var clearPaused = function () { if (/Paused/.test($("pMsg").textContent)) msg(""); };
+    ["play", "playing", "timeupdate", "emptied", "loadstart"].forEach(function (ev) { video.addEventListener(ev, function () { if (!video.paused) clearPaused(); }); });
+    video.addEventListener("emptied", clearPaused);
+    window.__userPaused = function () {
+      setTimeout(function () { if (video.paused && $("player").classList.contains("open") && !$("pMsg").classList.contains("show")) msg("Paused · press OK to play"); }, 400);
+    };
   }
   // On Silo's website, load Sports Hub's score ticker (it overlays playing
   // video when switched on). Silo+ draws scores in its native player instead.
