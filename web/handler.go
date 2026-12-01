@@ -154,6 +154,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.epg(w, r, c)
 	case "/api/guide":
 		h.guide(w, r, c)
+	case "/api/match":
+		h.match(w, r, c, set)
 	case "/api/play":
 		h.play(w, r, c, v, set)
 	case "/playlist.m3u":

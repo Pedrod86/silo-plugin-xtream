@@ -188,3 +188,19 @@ func TestFullEPGKeepsPast(t *testing.T) {
 		t.Fatalf("full epg: %+v", got)
 	}
 }
+
+func TestXMLTV(t *testing.T) {
+	doc := `<?xml version="1.0" encoding="UTF-8"?><tv>
+<channel id="sky1"><display-name>Sky</display-name></channel>
+<programme start="20261201190000 +0000" stop="20261201213000 +0000" channel="sky1"><title>Live: Arsenal v Man Utd</title></programme>
+<programme start="20261101190000 +0000" stop="20261101213000 +0000" channel="sky1"><title>Old</title></programme>
+</tv>`
+	at := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC).Unix()
+	got, err := parseXMLTV(strings.NewReader(doc), at-3600, at+3600)
+	if err != nil || len(got) != 1 || got[0].Norm != " live arsenal v man utd " {
+		t.Fatalf("xmltv: %+v %v", got, err)
+	}
+	if Normalize("Atlético Madrid") != " atletico madrid " {
+		t.Fatalf("normalize: %q", Normalize("Atlético Madrid"))
+	}
+}
