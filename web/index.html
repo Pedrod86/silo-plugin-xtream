@@ -115,6 +115,11 @@ select option{background:#151933}
 .btn:focus-visible,.tabs button:focus-visible,.cat:focus-visible,.star:focus-visible,select:focus-visible,.search:focus-visible,.close:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 body.tv .btn:focus,body.tv .tabs button:focus,body.tv .cat:focus,body.tv .star:focus,body.tv select:focus,body.tv .search:focus,body.tv .close:focus{outline:3px solid var(--acc2);outline-offset:2px}
 body.tv{font-size:17px}
+.mv{border:1px solid var(--line);background:var(--panel2);color:var(--tx);border-radius:10px;width:44px;height:36px;cursor:pointer;font-size:16px;flex:none}
+.mv:focus-visible,body.tv .mv:focus{outline:3px solid var(--acc2);outline-offset:2px}
+.chan.picked{border-color:#ffcc4d;box-shadow:0 0 0 3px rgba(255,204,77,.6);background:rgba(255,204,77,.08)}
+.reobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid rgba(255,204,77,.5);border-radius:var(--r);padding:10px 14px;margin-bottom:12px;color:var(--mut);font-size:14px}
+.reobar b{color:var(--tx)}
 @media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.cats{display:none}.catsel{display:block;flex:1;min-width:160px}.sheet .body{flex-direction:column;margin-top:-40px}.sheet .cov{width:110px}.sheet h2{margin-top:4px}.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.chan .num{display:none}}
 </style>
 </head>
@@ -209,13 +214,15 @@ body.tv{font-size:17px}
       '<select class="catsel" id="catsel"></select>' +
       '<input class="search" id="q" type="search" placeholder="Search…" autocomplete="off">' +
       '<select id="sort" title="Sort"></select>' +
+      '<button class="btn sm" id="reo" style="display:none" title="Put the channels in this category in your own order">⇅ Reorder</button>' +
       '<a class="btn sm" id="m3u" style="display:none" title="Download an M3U playlist of this category for VLC, Kodi or TiviMate">M3U</a></div>' +
       '<div class="layout" id="layout"><aside class="cats" id="cats"></aside><section id="content"></section></div>';
     $("tabs").onclick = function (e) { var b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); };
     var qt;
-    $("q").oninput = function () { clearTimeout(qt); qt = setTimeout(function () { S.q = $("q").value.trim(); loadItems(); }, 250); };
+    $("q").oninput = function () { clearTimeout(qt); qt = setTimeout(function () { S.q = $("q").value.trim(); if (S.q) { S.reorder = false; S.picked = null; } updateReorderButton(); loadItems(); }, 250); };
     $("catsel").onchange = function () { pickCat($("catsel").value); };
-    $("sort").onchange = function () { S.sort[S.tab] = $("sort").value; store.set("sort", S.sort); loadItems(); };
+    $("sort").onchange = function () { S.sort[S.tab] = $("sort").value; store.set("sort", S.sort); updateReorderButton(); loadItems(); };
+    $("reo").onclick = startReorder;
     switchTab(S.tab);
   }
 
@@ -223,9 +230,11 @@ body.tv{font-size:17px}
     S.tab = tab; store.set("tab", tab); S.q = ""; $("q").value = "";
     document.querySelectorAll("#tabs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.tab === tab); });
     $("q").placeholder = tab === "live" ? "Search channels…" : tab === "movie" ? "Search movies…" : tab === "series" ? "Search series…" : "Search favourites…";
-    var sorts = tab === "live" ? [["", "Provider order"], ["name", "A–Z"]] : tab === "fav" ? [["", "Added order"], ["name", "A–Z"]] : [["", "Provider order"], ["added", "Recently added"], ["name", "A–Z"], ["rating", "Top rated"]];
+    S.reorder = false; S.picked = null;
+    var sorts = tab === "live" ? [["", "My order"], ["name", "A–Z"]] : tab === "fav" ? [["", "My order"], ["name", "A–Z"]] : [["", "Provider order"], ["added", "Recently added"], ["name", "A–Z"], ["rating", "Top rated"]];
     $("sort").innerHTML = sorts.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + "</option>"; }).join("");
     $("sort").value = S.sort[tab] || "";
+    updateReorderButton();
     if (tab === "fav") { $("layout").style.gridTemplateColumns = "minmax(0,1fr)"; $("cats").style.display = "none"; $("catsel").style.display = "none"; loadItems(); return; }
     $("layout").style.gridTemplateColumns = ""; $("cats").style.display = ""; $("catsel").style.display = "";
     loadCats();
@@ -266,7 +275,65 @@ body.tv{font-size:17px}
     var m3u = $("m3u");
     if (S.state.can_link && S.tab !== "series") { m3u.style.display = ""; m3u.href = BASE + "/playlist.m3u?" + new URLSearchParams({ type: S.tab, category: id }); }
     else m3u.style.display = "none";
+    S.reorder = false; S.picked = null;
+    updateReorderButton();
     loadItems();
+  }
+
+  // ---------- channel order ----------
+  // Channels keep the provider's order unless you reorder them. Each live
+  // category, and the favourite channels, keep their own order in this
+  // browser (in Silo+ that's the app).
+  function orderKey() { return S.tab === "fav" ? "order:fav" : "order:live:" + (S.cat.live || ""); }
+  function savedOrder() { return store.get(orderKey(), null); }
+  function canReorder() {
+    if (S.sort[S.tab]) return false;
+    if (S.tab === "fav") return true;
+    return S.tab === "live" && !S.q && S.cat.live && S.cat.live !== "all";
+  }
+  function updateReorderButton() { var b = $("reo"); if (b) b.style.display = canReorder() && !S.reorder ? "" : "none"; }
+  function applyOrder(list, ids) {
+    if (!ids || !ids.length) return list;
+    var pos = {}; ids.forEach(function (id, i) { pos[id] = i; });
+    return list.map(function (it, i) { return { it: it, k: pos[it.id] !== undefined ? pos[it.id] : ids.length + i }; })
+      .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.it; });
+  }
+  function reorderList() { return S.tab === "fav" ? (S.favLive || []) : S.items; }
+  function startReorder() {
+    if (!canReorder()) return;
+    S.reorder = true; S.picked = null; updateReorderButton();
+    loadItems();
+  }
+  function finishReorder(save) {
+    if (save) store.set(orderKey(), reorderList().map(function (i) { return i.id; }));
+    else store.set(orderKey(), null);
+    S.reorder = false; S.picked = null; updateReorderButton();
+    toast(save ? "Channel order saved" : "Back to the provider's order");
+    loadItems();
+  }
+  function reorderBar() {
+    return '<div class="reobar"><span><b>Reorder channels.</b> Use ▲ ▼, or with a remote press OK on a channel to pick it up, Up/Down to move it, OK to drop it.</span>' +
+      '<span style="flex:1"></span><button class="btn sm" id="reoReset">Reset</button><button class="btn sm pri" id="reoDone">Done</button></div>';
+  }
+  function bindReorderBar() {
+    var d = $("reoDone"), r = $("reoReset");
+    if (d) d.onclick = function () { finishReorder(true); };
+    if (r) r.onclick = function () { finishReorder(false); };
+  }
+  function moveChannel(idx, d) {
+    var list = reorderList(), to = idx + d;
+    if (to < 0 || to >= list.length) return;
+    var t = list[idx]; list[idx] = list[to]; list[to] = t;
+    if (S.picked === idx) S.picked = to;
+    rerenderChannels();
+    var lst = S.tab === "fav" ? "fav" : "main";
+    var row = document.querySelector('.chan[data-list="' + lst + '"][data-idx="' + to + '"]');
+    if (row) { var target = d < 0 ? row.querySelector('[data-mv="-1"]') : row.querySelector('[data-mv="1"]'); (S.picked === to || !target ? row : target).focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" }); }
+  }
+  function rerenderChannels() {
+    if (S.tab === "fav") { var box = $("favchans"); if (box) box.innerHTML = S.favLive.map(function (i, n) { return chanHTML(i, n, "fav"); }).join(""); }
+    else { var l = $("list"); if (l) l.innerHTML = S.items.map(function (it, i) { return chanHTML(it, i, "main"); }).join(""); }
+    applyEPG();
   }
 
   // ---------- favourites ----------
@@ -286,6 +353,20 @@ body.tv{font-size:17px}
     S.loading = true;
     try {
       if (tab === "fav") { await loadFavs(g); return; }
+      if (tab === "live" && !append && canReorder() && (S.reorder || savedOrder())) {
+        // A custom order needs the whole category, not one page of it.
+        var all = [], total = 1;
+        while (all.length < total && all.length < 5000) {
+          var page = await api("/api/list", { type: "live", category: S.cat.live, offset: all.length, limit: 300 });
+          if (g !== S.gen) return;
+          all = all.concat(page.items || []); total = page.total;
+          if (!(page.items || []).length) break;
+        }
+        S.items = applyOrder(all, savedOrder()); S.total = S.items.length;
+        renderItems(0);
+        loadEPG(S.items.slice(0, 120).map(function (i) { return i.id; }), g);
+        return;
+      }
       var res = await api("/api/list", { type: tab, category: S.q ? "all" : S.cat[tab] || "all", q: S.q, sort: S.sort[tab] || "", offset: S.items.length, limit: tab === "live" ? 100 : 120 });
       if (g !== S.gen) return;
       var start = S.items.length;
@@ -318,23 +399,28 @@ body.tv{font-size:17px}
       var list = all.filter(function (f) { return f.type === sec[0]; }).map(function (f) { var i = fresh[f.type + ":" + f.id] || { id: f.id, name: f.name, ext: f.ext }; i._type = f.type; return i; });
       if (!list.length) return;
       html += '<h3 style="margin:18px 0 10px">' + sec[1] + "</h3>";
-      if (sec[0] === "live") { S.favLive = list; html += '<div class="chans">' + list.map(function (i, n) { return chanHTML(i, n, "fav"); }).join("") + "</div>"; }
+      if (sec[0] === "live") {
+        if (!S.sort.fav) list = applyOrder(list, store.get("order:fav", null));
+        S.favLive = list;
+        html += (S.reorder ? reorderBar() : "") + '<div class="chans" id="favchans">' + list.map(function (i, n) { return chanHTML(i, n, "fav"); }).join("") + "</div>";
+      }
       else html += '<div class="grid">' + list.map(function (i) { return cardHTML(i, sec[0]); }).join("") + "</div>";
     });
     $("content").innerHTML = html;
-    bindContent();
+    bindContent(); bindReorderBar();
     if (S.favLive.length) loadEPG(S.favLive.map(function (i) { return i.id; }), g);
   }
 
   function initials(name) { return esc((name || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase() || "TV"); }
 
   function chanHTML(it, idx, list) {
-    return '<div class="chan" tabindex="0" data-idx="' + idx + '" data-list="' + list + '" data-id="' + esc(it.id) + '">' +
+    return '<div class="chan' + (S.reorder && S.picked === idx ? " picked" : "") + '" tabindex="0" data-idx="' + idx + '" data-list="' + list + '" data-id="' + esc(it.id) + '">' +
       (it.num ? '<div class="num">' + it.num + "</div>" : "") +
       '<div class="lg">' + (it.icon ? '<img loading="lazy" src="' + esc(src(it.icon)) + '" alt="" onerror="this.remove()">' : initials(it.name)) + "</div>" +
       '<div class="meta"><div class="nm">' + esc(it.name) + "</div>" +
       '<div class="now" data-epg="' + esc(it.id) + '">' + (it.category ? esc(it.category) : "&nbsp;") + "</div></div>" +
-      '<button class="star' + (isFav("live", it.id) ? " on" : "") + '" data-fav="live" title="Favourite">' + (isFav("live", it.id) ? "★" : "☆") + "</button></div>";
+      (S.reorder ? '<button class="mv" data-mv="-1" title="Move up">▲</button><button class="mv" data-mv="1" title="Move down">▼</button>' :
+      '<button class="star' + (isFav("live", it.id) ? " on" : "") + '" data-fav="live" title="Favourite">' + (isFav("live", it.id) ? "★" : "☆") + "</button>") + "</div>";
   }
 
   function cardHTML(it, type) {
@@ -350,9 +436,9 @@ body.tv{font-size:17px}
     if (!S.items.length) { c.innerHTML = '<div class="empty">' + (S.q ? "Nothing matches “" + esc(S.q) + "”." : "Nothing in this category.") + "</div>"; return; }
     var html = S.items.slice(start).map(function (it, i) { return tab === "live" ? chanHTML(it, start + i, "main") : cardHTML(it, tab); }).join("");
     if (!start) {
-      c.innerHTML = (S.q ? '<div class="more" style="text-align:left;padding:0 0 10px">' + S.total + " result" + (S.total === 1 ? "" : "s") + "</div>" : "") +
+      c.innerHTML = (S.reorder && tab === "live" ? reorderBar() : "") + (S.q ? '<div class="more" style="text-align:left;padding:0 0 10px">' + S.total + " result" + (S.total === 1 ? "" : "s") + "</div>" : "") +
         '<div class="' + (tab === "live" ? "chans" : "grid") + '" id="list">' + html + '</div><div class="more" id="sentinel"></div>';
-      bindContent();
+      bindContent(); bindReorderBar();
     } else $("list").insertAdjacentHTML("beforeend", html);
     $("sentinel").innerHTML = S.items.length < S.total ? '<span class="spin"></span>' : "";
     if (S.items.length < S.total) observe();
@@ -376,6 +462,12 @@ body.tv{font-size:17px}
 
   function bindContent() {
     $("content").onclick = function (e) {
+      if (S.reorder) {
+        var mv = e.target.closest(".mv"), row = e.target.closest(".chan");
+        if (mv && row) { e.stopPropagation(); moveChannel(+row.dataset.idx, +mv.dataset.mv); return; }
+        if (row) { var n = +row.dataset.idx; S.picked = S.picked === n ? null : n; rerenderChannels(); var r2 = document.querySelector('.chan[data-idx="' + n + '"][data-list="' + row.dataset.list + '"]'); if (r2) r2.focus({ preventScroll: true }); }
+        return;
+      }
       var star = e.target.closest(".star");
       if (star) {
         e.stopPropagation();
@@ -583,8 +675,20 @@ body.tv{font-size:17px}
     return "<b>This channel won't play.</b><br><small style='color:var(--mut)'>" + esc(extra || "") + "<br>The channel may be offline, or your account may be at its connection limit." + (S.state.can_link ? " Try VLC." : "") + "</small>";
   }
 
+  // In the Silo+ app, channels and files play in its native player (hardware
+  // or software decoding, volume, picture-in-picture, live scores).
+  var native = window.SiloPlus && typeof window.SiloPlus.play === "function" ? window.SiloPlus : null;
+  function nativePlay(items, index) {
+    try { native.play(JSON.stringify({ base: location.origin + BASE, index: index, items: items })); return true; }
+    catch (e) { return false; }
+  }
+
   async function playLive(list, idx) {
     var it = list[idx]; if (!it) return;
+    if (native) {
+      var from = Math.max(0, idx - 250), slice = list.slice(from, from + 500);
+      if (nativePlay(slice.map(function (c) { return { type: "live", id: String(c.id), name: c.name || "", num: c.num || 0 }; }), idx - from)) return;
+    }
     P.live = list; P.idx = idx; P.queue = null;
     stop(); openPlayer();
     $("pPrev").style.display = list.length > 1 ? "" : "none"; $("pNext").style.display = list.length > 1 ? "" : "none";
@@ -626,6 +730,11 @@ body.tv{font-size:17px}
   $("pPrev").onclick = function () { zap(-1); }; $("pNext").onclick = function () { zap(1); };
 
   async function playFile(o, queue, qi) {
+    // Files need a direct link for the native player; without one they play here.
+    if (native && S.state.can_link) {
+      var q = queue && queue.length ? queue : [o];
+      if (nativePlay(q.map(function (f) { return { type: f.type, id: String(f.id), name: f.title + (f.sub ? " · " + f.sub : ""), ext: f.ext || "" }; }), queue ? (qi || 0) : 0)) return;
+    }
     P.live = null; P.queue = queue || null; P.qi = qi || 0;
     stop(); openPlayer();
     var hasQ = queue && queue.length > 1;
@@ -712,6 +821,10 @@ body.tv{font-size:17px}
       return;
     }
     if (e.key === "Escape" && $("detail").classList.contains("open")) { e.preventDefault(); closeSheet(); return; }
+    if (S.reorder && S.picked !== null && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault(); moveChannel(S.picked, e.key === "ArrowUp" ? -1 : 1); return;
+    }
+    if (S.reorder && e.key === "Escape") { e.preventDefault(); finishReorder(true); return; }
     var dir = ARROWS[e.key];
     if (dir) {
       // Let text boxes move the cursor sideways.
@@ -739,6 +852,20 @@ body.tv{font-size:17px}
       if ($("player").classList.contains("open") && !$("pMsg").classList.contains("show") && !video.ended && video.readyState >= 2) msg("⏸ Paused · press OK to play");
     });
     video.addEventListener("playing", function () { if (/Paused/.test($("pMsg").textContent)) msg(""); });
+  }
+  // On Silo's website, load Sports Hub's score ticker (it overlays playing
+  // video when switched on). Silo+ draws scores in its native player instead.
+  if (!native) {
+    fetch("/api/v2/settings/plugins", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) {
+        var list = body && (body.items || body.installations) || [], id = null;
+        list.forEach(function (inst) { (inst.routes || []).forEach(function (r) { if (r.path === "/sports" && inst.enabled !== false) id = inst.id; }); });
+        if (!id) return;
+        var sc = document.createElement("script");
+        sc.src = BASE.replace(/\/plugins\/[^/]+\/xtream$/, "/plugins/") + id + "/sports/ticker.js";
+        document.head.appendChild(sc);
+      }).catch(function () {});
   }
   loadState(false).then(function () {
     renderShell();

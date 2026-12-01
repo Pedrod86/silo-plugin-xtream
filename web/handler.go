@@ -591,6 +591,7 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 		if set.canLink(v) {
 			out["link"] = c.LiveURL(n, "ts")
 			out["link_hls"] = hlsURL
+			out["user_agent"] = c.UserAgent()
 		}
 	case "movie", "episode":
 		var raw string
@@ -621,6 +622,7 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 		out["ext"] = ext
 		if set.canLink(v) {
 			out["link"] = raw
+			out["user_agent"] = c.UserAgent()
 		}
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be live, movie or episode"})
