@@ -145,6 +145,22 @@ func (c *Client) streamURL(kind, id, ext string) string {
 	return c.base + "/" + kind + "/" + url.PathEscape(c.user) + "/" + url.PathEscape(c.pass) + "/" + url.PathEscape(id) + "." + ext
 }
 
+// CatchupURL is the timeshift URL for a recorded programme on a channel
+// with catch-up. start is shown in the panel's own time zone (tz), which is
+// how Xtream panels read it. ext is "ts" or "m3u8".
+func (c *Client) CatchupURL(id int64, start time.Time, minutes int, tz, ext string) string {
+	if loc, err := time.LoadLocation(tz); tz != "" && err == nil {
+		start = start.In(loc)
+	} else {
+		start = start.UTC()
+	}
+	if ext != "m3u8" {
+		ext = "ts"
+	}
+	return c.base + "/timeshift/" + url.PathEscape(c.user) + "/" + url.PathEscape(c.pass) + "/" +
+		strconv.Itoa(minutes) + "/" + start.Format("2006-01-02:15-04") + "/" + strconv.FormatInt(id, 10) + "." + ext
+}
+
 // scrub removes the credentials from error text.
 func (c *Client) scrub(s string) string {
 	for _, sec := range c.Secrets() {
@@ -405,6 +421,22 @@ func (c *Client) MovieInfo(ctx context.Context, id int64) (MovieInfo, error) {
 		return MovieInfo{}, err
 	}
 	return v.(MovieInfo), nil
+}
+
+// FullEPG returns a channel's whole guide the panel holds (usually the
+// catch-up days plus a day or more ahead), past programmes included.
+func (c *Client) FullEPG(ctx context.Context, streamID int64) ([]Programme, error) {
+	v, err := c.cached("fullepg:"+strconv.FormatInt(streamID, 10), 15*time.Minute, false, func() (any, error) {
+		body, err := c.get(ctx, url.Values{"action": {"get_simple_data_table"}, "stream_id": {strconv.FormatInt(streamID, 10)}})
+		if err != nil {
+			return nil, err
+		}
+		return parseEPGList(body, c.now(), true), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]Programme), nil
 }
 
 // ShortEPG returns the next few programmes on a channel, now first.

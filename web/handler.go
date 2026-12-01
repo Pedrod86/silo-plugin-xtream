@@ -152,6 +152,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.movie(w, r, c)
 	case "/api/epg":
 		h.epg(w, r, c)
+	case "/api/guide":
+		h.guide(w, r, c)
 	case "/api/play":
 		h.play(w, r, c, v, set)
 	case "/playlist.m3u":
@@ -249,19 +251,20 @@ func (h *Handler) categories(w http.ResponseWriter, r *http.Request, c *xtream.C
 
 // item is the common shape of a channel, movie or show in lists.
 type item struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Icon    string `json:"icon,omitempty"`
-	Num     int64  `json:"num,omitempty"`
-	Rating  string `json:"rating,omitempty"`
-	Ext     string `json:"ext,omitempty"`
-	Year    string `json:"year,omitempty"`
-	Archive bool   `json:"archive,omitempty"`
-	Added   int64  `json:"added,omitempty"`
-	cat     string
-	rawIcon string
-	epg     string
-	lower   string
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Icon        string `json:"icon,omitempty"`
+	Num         int64  `json:"num,omitempty"`
+	Rating      string `json:"rating,omitempty"`
+	Ext         string `json:"ext,omitempty"`
+	Year        string `json:"year,omitempty"`
+	Archive     bool   `json:"archive,omitempty"`
+	Added       int64  `json:"added,omitempty"`
+	archiveDays int
+	cat         string
+	rawIcon     string
+	epg         string
+	lower       string
 }
 
 // itemCache keeps the converted lists so searching 30,000 channels
@@ -303,7 +306,7 @@ func (h *Handler) items(ctx context.Context, c *xtream.Client, k xtream.Kind) ([
 				continue
 			}
 			out = append(out, item{ID: strconv.FormatInt(int64(s.StreamID), 10), Name: string(s.Name), Num: int64(s.Num),
-				Archive: s.TVArchive > 0, cat: string(s.CategoryID), rawIcon: string(s.Icon), epg: string(s.EPGChannelID)})
+				Archive: s.TVArchive > 0, archiveDays: int(s.ArchiveDays), cat: string(s.CategoryID), rawIcon: string(s.Icon), epg: string(s.EPGChannelID)})
 		}
 	case xtream.Movie:
 		list, err := c.VodStreams(ctx, false)
@@ -555,6 +558,81 @@ func (h *Handler) epg(w http.ResponseWriter, r *http.Request, c *xtream.Client) 
 	writeJSON(w, http.StatusOK, map[string]any{"epg": out, "now": time.Now().Unix()})
 }
 
+// guide returns each channel's programmes between now-past and now+ahead
+// hours, for the TV guide grid. Past programmes carry archive=true when the
+// channel keeps catch-up for them.
+func (h *Handler) guide(w http.ResponseWriter, r *http.Request, c *xtream.Client) {
+	q := r.URL.Query()
+	past, _ := strconv.Atoi(q.Get("past"))
+	ahead, _ := strconv.Atoi(q.Get("ahead"))
+	if past < 0 || past > 24*14 {
+		past = 0
+	}
+	if ahead <= 0 || ahead > 48 {
+		ahead = 6
+	}
+	archive := map[string]int{}
+	if items, err := h.items(r.Context(), c, xtream.Live); err == nil {
+		for _, it := range items {
+			if it.Archive {
+				archive[it.ID] = it.archiveDays
+			}
+		}
+	}
+	var ids []int64
+	for _, s := range strings.Split(q.Get("ids"), ",") {
+		if id, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+		if len(ids) >= 40 {
+			break
+		}
+	}
+	now := time.Now().Unix()
+	from, to := now-int64(past)*3600, now+int64(ahead)*3600
+	out := make(map[string][]xtream.Programme, len(ids))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for _, id := range ids {
+		wg.Add(1)
+		go func(id int64) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			key := strconv.FormatInt(id, 10)
+			progs, err := c.FullEPG(r.Context(), id)
+			if err != nil || len(progs) == 0 {
+				// Some panels don't offer the full table: fall back to now/next.
+				progs, err = c.ShortEPG(r.Context(), id)
+				if err != nil {
+					return
+				}
+			}
+			days, hasArchive := archive[key]
+			if days <= 0 {
+				days = 7
+			}
+			oldest := now - int64(days)*86400
+			var keep []xtream.Programme
+			for _, p := range progs {
+				if p.Stop <= from || p.Start >= to {
+					continue
+				}
+				// Catch-up exists only for finished programmes on channels
+				// that record, within the archive window.
+				p.Archive = hasArchive && p.Stop <= now && p.Start >= oldest
+				keep = append(keep, p)
+			}
+			mu.Lock()
+			out[key] = keep
+			mu.Unlock()
+		}(id)
+	}
+	wg.Wait()
+	writeJSON(w, http.StatusOK, map[string]any{"guide": out, "now": now})
+}
+
 // browserFriendly reports whether a browser is likely to play a container.
 func browserFriendly(ext string) bool {
 	switch strings.ToLower(ext) {
@@ -605,6 +683,37 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 				}
 			}
 		}
+	case "catchup":
+		n, err := strconv.ParseInt(id, 10, 64)
+		start, err2 := strconv.ParseInt(q.Get("start"), 10, 64)
+		stop, err3 := strconv.ParseInt(q.Get("stop"), 10, 64)
+		if err != nil || err2 != nil || err3 != nil || n <= 0 || stop <= start || start > time.Now().Unix() {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad catch-up request"})
+			return
+		}
+		minutes := int((stop-start+59)/60) + 1
+		if minutes > 600 {
+			minutes = 600
+		}
+		tz := ""
+		if acc, err := c.Account(r.Context(), false); err == nil {
+			tz = acc.Timezone
+		}
+		t := time.Unix(start, 0)
+		hlsURL := c.CatchupURL(n, t, minutes, tz, "m3u8")
+		tsURL := c.CatchupURL(n, t, minutes, tz, "ts")
+		if set.Playback == "direct" {
+			out["hls"] = hlsURL
+			out["direct"] = true
+		} else {
+			out["hls"] = h.Sealer.ProxyPath(hlsURL, "m3u8")
+		}
+		out["catchup"] = true
+		if set.canLink(v) {
+			out["link"] = tsURL
+			out["link_hls"] = hlsURL
+			out["user_agent"] = c.UserAgent()
+		}
 	case "movie", "episode":
 		var raw string
 		if typ == "movie" {
@@ -637,7 +746,7 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 			out["user_agent"] = c.UserAgent()
 		}
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be live, movie or episode"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be live, catchup, movie or episode"})
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

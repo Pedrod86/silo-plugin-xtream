@@ -408,10 +408,11 @@ func parseMovieInfo(body []byte) (MovieInfo, error) {
 
 // Programme is one EPG entry.
 type Programme struct {
-	Title string `json:"title"`
-	Desc  string `json:"desc,omitempty"`
-	Start int64  `json:"start"`
-	Stop  int64  `json:"stop"`
+	Title   string `json:"title"`
+	Desc    string `json:"desc,omitempty"`
+	Start   int64  `json:"start"`
+	Stop    int64  `json:"stop"`
+	Archive bool   `json:"archive,omitempty"`
 }
 
 type epgListing struct {
@@ -421,9 +422,13 @@ type epgListing struct {
 	End            Str `json:"end"`
 	StartTimestamp Int `json:"start_timestamp"`
 	StopTimestamp  Int `json:"stop_timestamp"`
+	HasArchive     Int `json:"has_archive"`
 }
 
-func parseEPG(body []byte, now time.Time) []Programme {
+func parseEPG(body []byte, now time.Time) []Programme { return parseEPGList(body, now, false) }
+
+// parseEPGList parses epg_listings; keepPast keeps programmes that ended.
+func parseEPGList(body []byte, now time.Time, keepPast bool) []Programme {
 	var r struct {
 		Listings json.RawMessage `json:"epg_listings"`
 	}
@@ -437,14 +442,14 @@ func parseEPG(body []byte, now time.Time) []Programme {
 	out := make([]Programme, 0, len(list))
 	for _, l := range list {
 		p := Programme{Title: decodeB64(string(l.Title)), Desc: decodeB64(string(l.Description)),
-			Start: int64(l.StartTimestamp), Stop: int64(l.StopTimestamp)}
+			Start: int64(l.StartTimestamp), Stop: int64(l.StopTimestamp), Archive: l.HasArchive > 0}
 		if p.Start == 0 {
 			p.Start = parseEPGTime(string(l.Start))
 		}
 		if p.Stop == 0 {
 			p.Stop = parseEPGTime(string(l.End))
 		}
-		if p.Stop > 0 && p.Stop < now.Unix() {
+		if !keepPast && p.Stop > 0 && p.Stop < now.Unix() {
 			continue
 		}
 		if p.Title == "" {

@@ -170,3 +170,21 @@ func TestErrorsHidePassword(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestCatchupURL(t *testing.T) {
+	c, _ := New(Config{Server: "http://h:8080", Username: "u", Password: "p"}, nil)
+	start := time.Date(2026, 7, 1, 19, 30, 0, 0, time.UTC)
+	got := c.CatchupURL(42, start, 61, "Europe/London", "ts")
+	if got != "http://h:8080/timeshift/u/p/61/2026-07-01:20-30/42.ts" {
+		t.Fatalf("catch-up url: %s", got)
+	}
+}
+
+func TestFullEPGKeepsPast(t *testing.T) {
+	now := time.Unix(2000, 0)
+	body := `{"epg_listings":[{"title":"T2xk","start_timestamp":"100","stop_timestamp":"200","has_archive":1},{"title":"Tm93","start_timestamp":"1900","stop_timestamp":"2100"}]}`
+	got := parseEPGList([]byte(body), now, true)
+	if len(got) != 2 || got[0].Title != "Old" || !got[0].Archive {
+		t.Fatalf("full epg: %+v", got)
+	}
+}
