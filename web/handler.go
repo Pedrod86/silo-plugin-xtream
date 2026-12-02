@@ -53,6 +53,8 @@ type Handler struct {
 	Settings func() Settings
 	Sealer   *Sealer
 	Proxy    *Proxy
+	// Store keeps channel edits on the Silo server; nil when unavailable.
+	Store Store
 }
 
 const (
@@ -98,6 +100,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only Silo admins can use this"})
+		return
+	}
+	if r.Method == http.MethodPost && p == "/api/edits" {
+		h.editsPost(w, r, v)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -154,6 +160,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.epg(w, r, c)
 	case "/api/guide":
 		h.guide(w, r, c)
+	case "/api/edits":
+		h.editsGet(w, r, c, set)
+	case "/api/edit-channels":
+		h.editChannels(w, r, c)
 	case "/api/match":
 		h.match(w, r, c, set)
 	case "/api/play":
@@ -227,26 +237,14 @@ func (h *Handler) categories(w http.ResponseWriter, r *http.Request, c *xtream.C
 	if !ok {
 		return
 	}
-	cats, err := c.Categories(r.Context(), k, false)
+	groups, err := h.groups(r.Context(), c, k, set, false)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	items, err := h.items(r.Context(), c, k)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-		return
-	}
-	counts := map[string]int{}
-	for _, it := range items {
-		counts[it.cat]++
-	}
-	out := make([]catOut, 0, len(cats))
-	for _, cat := range cats {
-		if hidden(set, string(cat.Name)) || counts[string(cat.ID)] == 0 {
-			continue
-		}
-		out = append(out, catOut{ID: string(cat.ID), Name: string(cat.Name), Count: counts[string(cat.ID)]})
+	out := make([]catOut, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, catOut{ID: g.ID, Name: g.Name, Count: g.Count})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"categories": out})
 }
@@ -284,7 +282,20 @@ type cachedItems struct {
 
 var cache itemCache
 
+// items is the provider's list with the admin's channel edits applied:
+// renamed, moved to other groups, hidden channels left out.
 func (h *Handler) items(ctx context.Context, c *xtream.Client, k xtream.Kind) ([]item, error) {
+	raw, err := h.rawItems(ctx, c, k)
+	if err != nil {
+		return nil, err
+	}
+	e, _ := h.edits(ctx, k)
+	out, _ := e.apply(raw, false)
+	return out, nil
+}
+
+// rawItems is the provider's list as it comes, cached for ten minutes.
+func (h *Handler) rawItems(ctx context.Context, c *xtream.Client, k xtream.Kind) ([]item, error) {
 	cache.mu.Lock()
 	if cache.c != c {
 		cache.c, cache.lists = c, map[xtream.Kind]cachedItems{}
@@ -383,12 +394,22 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 		return
 	}
 	cats, _ := c.Categories(r.Context(), k, false)
+	e, _ := h.edits(r.Context(), k)
 	hiddenCats := map[string]bool{}
 	catNames := map[string]string{}
 	for _, cat := range cats {
-		catNames[string(cat.ID)] = string(cat.Name)
-		if hidden(set, string(cat.Name)) {
-			hiddenCats[string(cat.ID)] = true
+		id := string(cat.ID)
+		catNames[id] = e.groupName(id, string(cat.Name))
+		if hidden(set, string(cat.Name)) || e.groupHidden(id) {
+			hiddenCats[id] = true
+		}
+	}
+	if e != nil {
+		for _, n := range e.NewGroups {
+			catNames[n.ID] = e.groupName(n.ID, n.Name)
+			if e.groupHidden(n.ID) {
+				hiddenCats[n.ID] = true
+			}
 		}
 	}
 	want := q.Get("category")
@@ -423,6 +444,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 		}
 	}
 	switch q.Get("sort") {
+	case "", "default":
+		// The admin's order for this group, from the channel editor.
+		if want != "" && want != "all" && len(ids) == 0 {
+			matched = e.ordered(want, matched)
+		}
 	case "name":
 		sort.SliceStable(matched, func(i, j int) bool { return matched[i].lower < matched[j].lower })
 	case "added":
@@ -799,14 +825,36 @@ func (h *Handler) playlist(w http.ResponseWriter, r *http.Request, c *xtream.Cli
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	cats, _ := c.Categories(r.Context(), k, false)
+	// Groups as the channel editor left them: renamed, hidden, new ones, in order.
+	groups, _ := h.groups(r.Context(), c, k, set, true)
 	names := map[string]string{}
-	for _, cat := range cats {
-		if hidden(set, string(cat.Name)) {
-			names[string(cat.ID)] = "\x00"
+	for _, g := range groups {
+		if g.Hidden {
+			names[g.ID] = "\x00"
 			continue
 		}
-		names[string(cat.ID)] = string(cat.Name)
+		names[g.ID] = g.Name
+	}
+	cats, _ := c.Categories(r.Context(), k, false)
+	for _, cat := range cats {
+		if _, ok := names[string(cat.ID)]; !ok {
+			names[string(cat.ID)] = "\x00" // hidden by the plugin's settings
+		}
+	}
+	if e, _ := h.edits(r.Context(), k); e != nil {
+		pos := map[string]int{}
+		for i, g := range groups {
+			pos[g.ID] = i
+		}
+		byGroup := map[string][]item{}
+		for _, it := range items {
+			byGroup[it.cat] = append(byGroup[it.cat], it)
+		}
+		sorted := make([]item, 0, len(items))
+		for _, g := range groups {
+			sorted = append(sorted, e.ordered(g.ID, byGroup[g.ID])...)
+		}
+		items = sorted
 	}
 	want := q.Get("category")
 	var b strings.Builder

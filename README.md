@@ -33,6 +33,12 @@ Watch your IPTV subscription inside Silo. Enter the server URL, username and pas
 | Hide categories | Comma-separated words, e.g. `adult, xxx`. Any category or channel whose name contains one is hidden everywhere, including M3U files. |
 | User agent | Sent to your provider. The default looks like VLC because many providers only answer media players. Change it only if your provider asks for a specific app. |
 
+## Edit channels
+
+Admins see **✎ Edit channels** on the Live TV tab. You can rename, reorder and hide channels and groups, move channels to another group, and make your own groups.
+
+Edits are saved on the Silo server, so the website, Silo+ on phone and TV, and the M3U playlists all show the same line-up. Hidden channels and groups disappear for everyone. Saving needs a Silo version that stores plugin data.
+
 ## How playback works
 
 Silo plugin pages answer each request with one complete reply, so a plugin can't pipe an endless live stream through Silo. This plugin works around that:
@@ -67,6 +73,8 @@ Every route requires a signed-in Silo user and lives under `/api/v2/plugin-conte
 | `GET /playlist.m3u?type=live\|movie&category=` / `?type=series&id=[&season=]` | An M3U playlist with direct links |
 
 Lists are cached for 15 minutes, account status for 2 and EPG for 5. ↻ Refresh on the page reloads them.
+
+Channel edits: `GET /api/edits?type=live` (the edits and every group), `GET /api/edit-channels?type=live&group=ID` (a group's channels, hidden ones included) and `POST /api/edits?type=live` with the whole edits object (admins only).
 
 ## Build
 

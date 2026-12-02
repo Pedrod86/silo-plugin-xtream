@@ -123,6 +123,35 @@ body.tv{font-size:17px}
 .reobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid rgba(255,204,77,.5);border-radius:var(--r);padding:10px 14px;margin-bottom:12px;color:var(--mut);font-size:14px}
 .reobar b{color:var(--tx)}
 @media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.cats{display:none}.catsel{display:block;flex:1;min-width:160px}.sheet .body{flex-direction:column;margin-top:-40px}.sheet .cov{width:110px}.sheet h2{margin-top:4px}.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.chan .num{display:none}}
+
+/* Channel editor */
+.editor{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column;padding:16px 18px}
+.editor.open{display:flex}
+.ed-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.ed-head h2{margin:0;font-size:22px}
+.ed-head .mut{color:var(--mut);font-size:13px}
+.ed-body{display:grid;grid-template-columns:minmax(260px,440px) minmax(0,1fr);gap:14px;flex:1;min-height:0}
+.ed-col{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px;overflow:auto;min-height:0}
+.ed-col h3{margin:4px 6px 8px;font-size:14px;color:var(--mut);font-weight:600}
+.ed-row{display:flex;align-items:center;gap:6px;padding:4px;border-radius:10px}
+.ed-row.cur{background:var(--panel2)}
+.ed-row.off .ed-name{opacity:.45;text-decoration:line-through}
+.ed-name{flex:1;min-width:0;overflow:hidden;text-align:left;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:8px}
+.ed-name>span:not(.lg){flex:1;min-width:0;overflow:hidden}
+.ed-name b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ed-name small{color:var(--mut);white-space:nowrap}
+.ed-name .lg{width:46px;height:28px;border-radius:6px;background:rgba(255,255,255,.05);flex:none;display:grid;place-items:center;overflow:hidden;font-size:10px;color:var(--mut)}
+.ed-name .lg img{max-width:100%;max-height:100%;object-fit:contain}
+.ed-name .orig{display:block;font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-b{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 9px;cursor:pointer;flex:none;font-size:13px}
+.ed-b:hover,.ed-b:focus,.ed-name:focus{border-color:var(--acc);outline:2px solid var(--acc);outline-offset:1px}
+.ed-input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;color:var(--tx);outline:none;margin:10px 0}
+.ed-input:focus{border-color:var(--acc)}
+.ed-pick{display:grid;gap:6px;max-height:55vh;overflow:auto;margin-top:8px}
+.ed-pick button{text-align:left}
+@media (max-width:760px){.ed-body{grid-template-columns:1fr;grid-template-rows:minmax(140px,34vh) 1fr}}
+body.tv .ed-b{padding:7px 10px;font-size:14px}
+#edGroups .ed-b{padding:5px 7px}
 </style>
 </head>
 <body>
@@ -152,6 +181,19 @@ body.tv{font-size:17px}
   <div class="pmsg" id="pMsg"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="editor" id="editor">
+  <div class="ed-head">
+    <h2>✎ Edit channels</h2>
+    <span class="mut" id="edNote">Changes save on your Silo server, so the website, phone and TV all match.</span>
+    <span style="flex:1"></span>
+    <button class="btn sm" id="edNew">＋ New group</button>
+    <button class="btn sm pri" id="edDone">Done</button>
+  </div>
+  <div class="ed-body">
+    <div class="ed-col"><h3>Groups</h3><div id="edGroups"></div></div>
+    <div class="ed-col"><h3 id="edChTitle">Channels</h3><div id="edChans"></div></div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -217,6 +259,7 @@ body.tv{font-size:17px}
       '<input class="search" id="q" type="search" placeholder="Search…" autocomplete="off">' +
       '<select id="sort" title="Sort"></select>' +
       '<button class="btn sm" id="reo" style="display:none" title="Put the channels in this category in your own order">⇅ Reorder</button>' +
+      '<button class="btn sm" id="edit" style="display:none" title="Rename, move, reorder and hide channels and groups">✎ Edit channels</button>' +
       '<a class="btn sm" id="m3u" style="display:none" title="Download an M3U playlist of this category for VLC, Kodi or TiviMate">M3U</a></div>' +
       '<div class="layout" id="layout"><aside class="cats" id="cats"></aside><section id="content"></section></div>';
     $("tabs").onclick = function (e) { var b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); };
@@ -225,6 +268,7 @@ body.tv{font-size:17px}
     $("catsel").onchange = function () { pickCat($("catsel").value); };
     $("sort").onchange = function () { S.sort[S.tab] = $("sort").value; store.set("sort", S.sort); updateReorderButton(); loadItems(); };
     $("reo").onclick = startReorder;
+    $("edit").onclick = openEditor;
     switchTab(S.tab);
   }
 
@@ -237,6 +281,7 @@ body.tv{font-size:17px}
     $("sort").innerHTML = sorts.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + "</option>"; }).join("");
     $("sort").value = S.sort[tab] || "";
     updateReorderButton();
+    $("edit").style.display = tab === "live" && S.state && S.state.admin ? "" : "none";
     if (tab === "fav") { $("layout").style.gridTemplateColumns = "minmax(0,1fr)"; $("cats").style.display = "none"; $("catsel").style.display = "none"; loadItems(); return; }
     $("layout").style.gridTemplateColumns = ""; $("cats").style.display = ""; $("catsel").style.display = "";
     loadCats();
@@ -307,7 +352,19 @@ body.tv{font-size:17px}
     loadItems();
   }
   function finishReorder(save) {
-    if (save) store.set(orderKey(), reorderList().map(function (i) { return i.id; }));
+    var ids = reorderList().map(function (i) { return i.id; });
+    // An admin's live order is saved on the server for every device.
+    if (S.tab === "live" && S.state && S.state.admin) {
+      var cat = S.cat.live;
+      store.set(orderKey(), null);
+      saveEdits(function (e) { e.order = e.order || {}; if (save) e.order[cat] = ids; else delete e.order[cat]; })
+        .then(function () { loadItems(); })
+        .catch(function (err) { toast("Couldn't save the order: " + err.message); });
+      S.reorder = false; S.picked = null; updateReorderButton();
+      toast(save ? "Channel order saved for every device" : "Back to the provider's order");
+      return;
+    }
+    if (save) store.set(orderKey(), ids);
     else store.set(orderKey(), null);
     S.reorder = false; S.picked = null; updateReorderButton();
     toast(save ? "Channel order saved" : "Back to the provider's order");
@@ -535,6 +592,7 @@ body.tv{font-size:17px}
     var top = layers.pop();
     if (top === "player" || (!top && $("player").classList.contains("open"))) doClosePlayer();
     else if (top === "sheet" || (!top && $("detail").classList.contains("open"))) doCloseSheet();
+    else if (top === "editor" || (!top && $("editor").classList.contains("open"))) doCloseEditor();
   });
   var sheetReturn = null;
   function openSheet(html) {
@@ -768,7 +826,7 @@ body.tv{font-size:17px}
     return cs.visibility !== "hidden" && cs.display !== "none";
   }
   function focusables() {
-    var scope = $("detail").classList.contains("open") ? $("sheet") : $("main");
+    var scope = $("detail").classList.contains("open") ? $("sheet") : $("editor").classList.contains("open") ? $("editor") : $("main");
     return Array.prototype.filter.call(scope.querySelectorAll('button:not([disabled]),a[href],input,select,[tabindex="0"]'), visible);
   }
   // Moves focus to the nearest element in a direction, preferring ones in the
@@ -829,6 +887,7 @@ body.tv{font-size:17px}
       return;
     }
     if (e.key === "Escape" && $("detail").classList.contains("open")) { e.preventDefault(); closeSheet(); return; }
+    if (e.key === "Escape" && $("editor").classList.contains("open")) { e.preventDefault(); closeEditor(); return; }
     if (S.reorder && S.picked !== null && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault(); moveChannel(S.picked, e.key === "ArrowUp" ? -1 : 1); return;
     }
@@ -844,6 +903,204 @@ body.tv{font-size:17px}
   });
   // Close the stream when the tab is closed so it doesn't hold a connection.
   window.addEventListener("pagehide", stop);
+
+
+  // ---------- channel editor (admins) ----------
+  // Edits live on the Silo server (the plugin's saved state), so renames,
+  // moves, order and hidden channels are the same on every device.
+  async function apiPost(path, params, body) {
+    var q = params ? "?" + new URLSearchParams(params).toString() : "";
+    var r = await fetch(BASE + path + q, { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var out = null;
+    try { out = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((out && out.error) || ("HTTP " + r.status));
+    return out;
+  }
+  async function saveEdits(change) {
+    var res = await api("/api/edits", { type: "live" });
+    var e = res.edits || {};
+    change(e);
+    await apiPost("/api/edits", { type: "live" }, e);
+    return e;
+  }
+
+  var ED = { edits: null, groups: [], cur: null, chans: [], saving: null };
+  function edChan(id) { ED.edits.channels = ED.edits.channels || {}; return ED.edits.channels[id] || (ED.edits.channels[id] = {}); }
+  function edGroup(id) { ED.edits.groups = ED.edits.groups || {}; return ED.edits.groups[id] || (ED.edits.groups[id] = {}); }
+
+  async function openEditor() {
+    $("editor").classList.add("open"); document.body.style.overflow = "hidden";
+    pushLayer("editor");
+    $("edGroups").innerHTML = '<div class="empty">Loading…</div>'; $("edChans").innerHTML = "";
+    try {
+      var res = await api("/api/edits", { type: "live" });
+      if (res.storage === false) $("edNote").textContent = "This Silo server can't store plugin data, so edits can't be saved. Update Silo.";
+      ED.edits = res.edits || {}; ED.groups = res.groups || [];
+      ED.cur = ED.groups.some(function (g) { return g.id === S.cat.live; }) ? S.cat.live : (ED.groups[0] && ED.groups[0].id);
+      renderEdGroups();
+      await loadEdChans();
+      var f = document.querySelector('#edGroups .ed-row.cur .ed-name'); if (f) f.focus({ preventScroll: true });
+    } catch (err) { $("edGroups").innerHTML = '<div class="err">' + esc(err.message) + "</div>"; }
+  }
+  function closeEditor() { popLayer("editor", doCloseEditor); }
+  function doCloseEditor() {
+    $("editor").classList.remove("open"); document.body.style.overflow = "";
+    // Show the edits in the normal view.
+    if (S.tab === "live") loadCats();
+    var b = $("edit"); if (b) b.focus({ preventScroll: true });
+  }
+  $("edDone").onclick = closeEditor;
+
+  function persist() {
+    // Save in order; the last change wins.
+    var snapshot = JSON.parse(JSON.stringify(ED.edits));
+    ED.saving = (ED.saving || Promise.resolve()).then(function () { return apiPost("/api/edits", { type: "live" }, snapshot); })
+      .catch(function (err) { toast("Not saved: " + err.message); });
+    return ED.saving;
+  }
+
+  function renderEdGroups() {
+    $("edGroups").innerHTML = ED.groups.map(function (g, i) {
+      return '<div class="ed-row' + (g.id === ED.cur ? " cur" : "") + (g.hidden ? " off" : "") + '" data-g="' + esc(g.id) + '" data-i="' + i + '">' +
+        '<button class="ed-name" data-act="open"><span style="min-width:0"><b>' + esc(g.name) + "</b>" + (g.orig ? '<span class="orig">was ' + esc(g.orig) + "</span>" : "") + "</span><small>" + g.count + (g.custom ? " · yours" : "") + "</small></button>" +
+        '<button class="ed-b" data-act="up" title="Move up">▲</button><button class="ed-b" data-act="down" title="Move down">▼</button>' +
+        '<button class="ed-b" data-act="rename" title="Rename">✎</button>' +
+        '<button class="ed-b" data-act="hide" title="' + (g.hidden ? "Show" : "Hide") + '">' + (g.hidden ? "Show" : "Hide") + "</button>" +
+        (g.custom ? '<button class="ed-b" data-act="delete" title="Delete this group">🗑</button>' : "") + "</div>";
+    }).join("") || '<div class="empty">No groups</div>';
+  }
+
+  async function loadEdChans() {
+    var g = ED.groups.find(function (x) { return x.id === ED.cur; });
+    $("edChTitle").textContent = g ? "Channels in " + g.name : "Channels";
+    if (!g) { $("edChans").innerHTML = ""; return; }
+    $("edChans").innerHTML = '<div class="empty">Loading…</div>';
+    try {
+      var res = await api("/api/edit-channels", { type: "live", group: g.id });
+      ED.chans = res.items || [];
+      renderEdChans();
+    } catch (err) { $("edChans").innerHTML = '<div class="err">' + esc(err.message) + "</div>"; }
+  }
+  function renderEdChans() {
+    $("edChans").innerHTML = ED.chans.map(function (c, i) {
+      return '<div class="ed-row' + (c.hidden ? " off" : "") + '" data-c="' + esc(c.id) + '" data-i="' + i + '">' +
+        '<button class="ed-name" data-act="rename-c" title="Rename"><span class="lg">' + (c.icon ? '<img loading="lazy" src="' + esc(src(c.icon)) + '" alt="">' : initials(c.name)) + "</span>" +
+        '<span style="min-width:0"><b>' + (c.num ? '<small style="margin-right:6px">' + c.num + "</small>" : "") + esc(c.name) + "</b>" + (c.orig ? '<span class="orig">was ' + esc(c.orig) + "</span>" : "") + "</span></button>" +
+        '<button class="ed-b" data-act="up-c" title="Move up">▲</button><button class="ed-b" data-act="down-c" title="Move down">▼</button>' +
+        '<button class="ed-b" data-act="rename-c" title="Rename">✎</button>' +
+        '<button class="ed-b" data-act="move-c" title="Move to another group">⇄ Group</button>' +
+        '<button class="ed-b" data-act="hide-c">' + (c.hidden ? "Show" : "Hide") + "</button></div>";
+    }).join("") || '<div class="empty">No channels in this group. Move some here with ⇄ Group.</div>';
+  }
+  function refocus(box, sel) { setTimeout(function () { var el = $(box).querySelector(sel); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest" }); } }, 0); }
+
+  function askText(title, value, hint, done) {
+    openSheet('<div class="body" style="display:block;padding:22px;margin-top:0"><h2 style="margin:0 0 4px">' + esc(title) + "</h2>" + (hint ? '<div class="mut" style="color:var(--mut);font-size:13px">' + esc(hint) + "</div>" : "") +
+      '<input class="ed-input" id="edText" maxlength="120" value="' + esc(value) + '">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="edOk">Save</button><button class="btn" id="edReset">Original name</button><button class="btn" id="edCancel">Cancel</button></div></div>');
+    var inp = $("edText");
+    setTimeout(function () { inp.focus(); inp.select(); }, 30);
+    var finish = function (v) { closeSheet(); setTimeout(function () { done(v); }, 60); };
+    $("edOk").onclick = function () { finish(inp.value.trim()); };
+    $("edReset").onclick = function () { finish(""); };
+    $("edCancel").onclick = function () { closeSheet(); };
+    inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); finish(inp.value.trim()); } };
+  }
+
+  $("edGroups").onclick = function (e) {
+    var b = e.target.closest("button"), row = e.target.closest(".ed-row"); if (!b || !row) return;
+    var i = +row.dataset.i, g = ED.groups[i], act = b.dataset.act;
+    if (act === "open") { ED.cur = g.id; renderEdGroups(); refocus("edGroups", '.ed-row[data-i="' + i + '"] .ed-name'); loadEdChans(); return; }
+    if (act === "up" || act === "down") {
+      var to = i + (act === "up" ? -1 : 1); if (to < 0 || to >= ED.groups.length) return;
+      var t = ED.groups[i]; ED.groups[i] = ED.groups[to]; ED.groups[to] = t;
+      ED.edits.group_order = ED.groups.map(function (x) { return x.id; });
+      renderEdGroups(); refocus("edGroups", '.ed-row[data-i="' + to + '"] [data-act="' + act + '"]'); persist(); return;
+    }
+    if (act === "hide") {
+      g.hidden = !g.hidden; edGroup(g.id).hide = g.hidden;
+      renderEdGroups(); refocus("edGroups", '.ed-row[data-i="' + i + '"] [data-act="hide"]'); persist();
+      toast(g.hidden ? g.name + " is hidden" : g.name + " is back"); return;
+    }
+    if (act === "rename") {
+      askText("Rename group", g.name, g.orig ? "Originally: " + g.orig : "", function (v) {
+        if (g.custom) {
+          var n = (ED.edits.new_groups || []).find(function (x) { return x.id === g.id; });
+          if (v && n) { n.name = v; g.name = v; }
+        } else {
+          edGroup(g.id).name = v || undefined;
+          if (v) { g.orig = g.orig || g.name; g.name = v; } else if (g.orig) { g.name = g.orig; g.orig = ""; }
+        }
+        renderEdGroups(); refocus("edGroups", '.ed-row[data-i="' + i + '"] [data-act="rename"]'); persist(); loadEdChansTitle();
+      });
+      return;
+    }
+    if (act === "delete") {
+      ED.edits.new_groups = (ED.edits.new_groups || []).filter(function (x) { return x.id !== g.id; });
+      Object.keys(ED.edits.channels || {}).forEach(function (id) { if (ED.edits.channels[id].group === g.id) delete ED.edits.channels[id].group; });
+      if (ED.edits.order) delete ED.edits.order[g.id];
+      ED.groups.splice(i, 1);
+      if (ED.cur === g.id) ED.cur = ED.groups[0] && ED.groups[0].id;
+      persist().then(refreshEdGroups); toast("Group deleted; its channels went back to their own groups"); return;
+    }
+  };
+  function loadEdChansTitle() { var g = ED.groups.find(function (x) { return x.id === ED.cur; }); $("edChTitle").textContent = g ? "Channels in " + g.name : "Channels"; }
+  async function refreshEdGroups() {
+    try { var res = await api("/api/edits", { type: "live" }); ED.groups = res.groups || ED.groups; } catch (e) {}
+    renderEdGroups(); loadEdChans();
+  }
+
+  $("edChans").onclick = function (e) {
+    var b = e.target.closest("button"), row = e.target.closest(".ed-row"); if (!b || !row) return;
+    var i = +row.dataset.i, c = ED.chans[i], act = b.dataset.act;
+    if (act === "up-c" || act === "down-c") {
+      var to = i + (act === "up-c" ? -1 : 1); if (to < 0 || to >= ED.chans.length) return;
+      var t = ED.chans[i]; ED.chans[i] = ED.chans[to]; ED.chans[to] = t;
+      ED.edits.order = ED.edits.order || {}; ED.edits.order[ED.cur] = ED.chans.map(function (x) { return x.id; });
+      renderEdChans(); refocus("edChans", '.ed-row[data-i="' + to + '"] [data-act="' + act + '"]'); persist(); return;
+    }
+    if (act === "hide-c") {
+      c.hidden = !c.hidden; edChan(c.id).hide = c.hidden || undefined;
+      renderEdChans(); refocus("edChans", '.ed-row[data-i="' + i + '"] [data-act="hide-c"]'); persist(); return;
+    }
+    if (act === "rename-c") {
+      askText("Rename channel", c.name, c.orig ? "Originally: " + c.orig : "", function (v) {
+        var orig = c.orig || c.name;
+        if (!v || v === orig) { delete edChan(c.id).name; c.name = orig; c.orig = ""; }
+        else { edChan(c.id).name = v; c.orig = orig; c.name = v; }
+        renderEdChans(); refocus("edChans", '.ed-row[data-i="' + i + '"] .ed-name'); persist();
+      });
+      return;
+    }
+    if (act === "move-c") {
+      openSheet('<div class="body" style="display:block;padding:22px;margin-top:0"><h2 style="margin:0">Move ' + esc(c.name) + '</h2><div style="color:var(--mut);font-size:13px">Pick the group it should be in.</div><div class="ed-pick" id="edPick">' +
+        ED.groups.filter(function (g) { return g.id !== ED.cur; }).map(function (g) { return '<button class="btn" data-g="' + esc(g.id) + '">' + esc(g.name) + (g.hidden ? " (hidden)" : "") + "</button>"; }).join("") + "</div></div>");
+      $("edPick").onclick = function (ev) {
+        var gb = ev.target.closest("button[data-g]"); if (!gb) return;
+        var target = gb.dataset.g, gname = gb.textContent;
+        edChan(c.id).group = target;
+        if (ED.edits.order && ED.edits.order[ED.cur]) ED.edits.order[ED.cur] = ED.edits.order[ED.cur].filter(function (x) { return x !== c.id; });
+        ED.chans.splice(i, 1);
+        closeSheet(); renderEdChans(); refocus("edChans", '.ed-row[data-i="' + Math.min(i, ED.chans.length - 1) + '"] .ed-name');
+        persist().then(function () { return api("/api/edits", { type: "live" }); }).then(function (res) { if (res && res.groups) { ED.groups = res.groups; renderEdGroups(); } }).catch(function () {});
+        toast("Moved to " + gname);
+      };
+      setTimeout(function () { var f = document.querySelector("#edPick button"); if (f) f.focus(); }, 30);
+      return;
+    }
+  };
+
+  $("edNew").onclick = function () {
+    askText("New group", "", "Then move channels into it with ⇄ Group.", function (v) {
+      if (!v) return;
+      var id = "my-" + Date.now().toString(36);
+      ED.edits.new_groups = (ED.edits.new_groups || []).concat([{ id: id, name: v }]);
+      ED.groups.unshift({ id: id, name: v, count: 0, custom: true });
+      ED.edits.group_order = ED.groups.map(function (x) { return x.id; });
+      ED.cur = id; renderEdGroups(); loadEdChans(); persist();
+      refocus("edGroups", '.ed-row[data-i="0"] .ed-name');
+    });
+  };
 
   $("refresh").onclick = async function () {
     var b = this; b.disabled = true; S.epg = {};

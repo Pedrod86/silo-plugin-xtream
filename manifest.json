@@ -53,6 +53,12 @@
       "method": "GET",
       "path": "/xtream/*",
       "access": "authenticated"
+    },
+    {
+      "id": "edits",
+      "method": "POST",
+      "path": "/xtream/api/edits",
+      "access": "admin"
     }
   ],
   "global_config_schema": [

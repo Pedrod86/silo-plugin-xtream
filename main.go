@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -168,6 +169,27 @@ func (s routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReques
 	return &pluginv1.HandleHTTPResponse{StatusCode: int32(res.StatusCode), Headers: headers, Body: body}, nil
 }
 
+// hostStore keeps values in the plugin's state on the Silo server.
+type hostStore struct{}
+
+var errNoHost = errors.New("Silo isn't ready to store plugin data yet")
+
+func (hostStore) Read(ctx context.Context, key string) ([]byte, bool, error) {
+	host := runtime.Host()
+	if host == nil {
+		return nil, false, errNoHost
+	}
+	return host.ReadInstanceState(ctx, key)
+}
+
+func (hostStore) Write(ctx context.Context, key string, value []byte) error {
+	host := runtime.Host()
+	if host == nil {
+		return errNoHost
+	}
+	return host.WriteInstanceState(ctx, key, value)
+}
+
 func main() {
 	sealer := web.NewSealer()
 	proxy := &web.Proxy{
@@ -198,6 +220,7 @@ func main() {
 		Settings: func() web.Settings { return load().settings },
 		Sealer:   sealer,
 		Proxy:    proxy,
+		Store:    hostStore{},
 	}
 	runtime.ServeManifestWithOptions(manifestJSON, version,
 		runtime.CapabilityServers{HttpRoutes: routesServer{handler: h}},
