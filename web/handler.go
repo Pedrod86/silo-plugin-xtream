@@ -557,7 +557,20 @@ func (h *Handler) epg(w http.ResponseWriter, r *http.Request, c *xtream.Client) 
 		}(id)
 	}
 	wg.Wait()
-	writeJSON(w, http.StatusOK, map[string]any{"epg": out, "now": time.Now().Unix()})
+	// Which of these channels keep catch-up, so the app can mark them.
+	archive := []string{}
+	if items, err := h.items(r.Context(), c, xtream.Live); err == nil {
+		want := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			want[strconv.FormatInt(id, 10)] = true
+		}
+		for _, it := range items {
+			if it.Archive && want[it.ID] {
+				archive = append(archive, it.ID)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"epg": out, "archive": archive, "now": time.Now().Unix()})
 }
 
 // guide returns each channel's programmes between now-past and now+ahead
@@ -632,7 +645,17 @@ func (h *Handler) guide(w http.ResponseWriter, r *http.Request, c *xtream.Client
 		}(id)
 	}
 	wg.Wait()
-	writeJSON(w, http.StatusOK, map[string]any{"guide": out, "now": now})
+	archived := map[string]int{}
+	for _, id := range ids {
+		key := strconv.FormatInt(id, 10)
+		if d, ok := archive[key]; ok {
+			if d <= 0 {
+				d = 7
+			}
+			archived[key] = d
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"guide": out, "archive_days": archived, "now": now})
 }
 
 // browserFriendly reports whether a browser is likely to play a container.
