@@ -1138,6 +1138,13 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   }
   loadState(false).then(function () {
     renderShell();
+    // Silo+ opens the page at #edit for the channel editor.
+    if (location.hash === "#edit" && S.state && S.state.admin && S.state.configured) {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+      if (S.tab !== "live") switchTab("live");
+      openEditor();
+      return;
+    }
     var first = document.querySelector('#tabs button[aria-pressed="true"]');
     if (first) first.focus({ preventScroll: true });
   });
