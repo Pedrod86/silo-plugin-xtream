@@ -402,7 +402,19 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     var k = favKey(type, it.id);
     if (S.favs[k]) delete S.favs[k]; else S.favs[k] = { type: type, id: it.id, name: it.name, ext: it.ext || "", at: Date.now() };
     store.set("favs", S.favs);
+    shareFavs();
     return !!S.favs[k];
+  }
+  // Silo+ keeps a copy of the favourite channels, so its Live TV menu can
+  // open them straight in the player.
+  function shareFavs() {
+    if (!native || typeof native.favourites !== "function") return;
+    try {
+      var live = Object.keys(S.favs).map(function (k) { return S.favs[k]; }).filter(function (f) { return f.type === "live"; });
+      live.sort(function (a, b) { return a.at - b.at; });
+      live = applyOrder(live, store.get("order:fav", null));
+      native.favourites(location.origin + BASE, JSON.stringify(live.map(function (f) { return { id: String(f.id), name: f.name || "", num: f.num || 0 }; })));
+    } catch (e) {}
   }
 
   // ---------- lists ----------
@@ -1138,6 +1150,12 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   }
   loadState(false).then(function () {
     renderShell();
+    shareFavs();
+    // Silo+ opens the page at #fav for Live TV › Favourites.
+    if (location.hash === "#fav") {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+      if (S.tab !== "fav") switchTab("fav");
+    }
     // Silo+ opens the page at #edit for the channel editor.
     if (location.hash === "#edit" && S.state && S.state.admin && S.state.configured) {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
