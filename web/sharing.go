@@ -42,6 +42,16 @@ type ShareUser struct {
 	// Asked is set when they opened the page without access.
 	Asked bool  `json:"asked,omitempty"`
 	Seen  int64 `json:"seen,omitempty"`
+	// Expires is when their access ends (Unix seconds); 0 is never. Admins
+	// are never cut off.
+	Expires int64 `json:"expires,omitempty"`
+	// Note is the admin's own note, e.g. a phone number or what they paid.
+	Note string `json:"note,omitempty"`
+	// Watched is their total watching time in seconds.
+	Watched int64 `json:"watched,omitempty"`
+	// Last is the last thing they watched, and when it ended.
+	Last   string `json:"last,omitempty"`
+	LastAt int64  `json:"last_at,omitempty"`
 }
 
 const (
@@ -68,6 +78,10 @@ type policy struct {
 	allowed bool
 	perUser int
 	total   int
+	// expires is when the person's access ends (0: never); expired is set
+	// once it has.
+	expires int64
+	expired bool
 }
 
 func (p policy) limited() bool { return p.perUser > 0 || p.total > 0 }
@@ -112,6 +126,12 @@ func (h *Handler) policyFor(ctx context.Context, v viewer, set Settings) policy 
 		u = d.Users[strconv.Itoa(v.id)]
 	}
 	p.allowed = v.admin || p.mode == "everyone" || (p.mode == "chosen" && u != nil && u.Allowed)
+	if !v.admin && u != nil && u.Expires > 0 {
+		p.expires = u.Expires
+		if time.Now().Unix() >= u.Expires {
+			p.allowed, p.expired = false, true
+		}
+	}
 	if !v.admin {
 		p.perUser = d.Limit
 	}
@@ -247,8 +267,10 @@ type sharePost struct {
 	Limit *int    `json:"limit"`
 	Total *int    `json:"total"`
 	Users map[string]struct {
-		Allowed *bool `json:"allowed"`
-		Limit   *int  `json:"limit"`
+		Allowed *bool   `json:"allowed"`
+		Limit   *int    `json:"limit"`
+		Expires *int64  `json:"expires"`
+		Note    *string `json:"note"`
 	} `json:"users"`
 	Stop   string `json:"stop"`
 	Forget string `json:"forget"`
@@ -322,6 +344,19 @@ func (h *Handler) sharingPost(w http.ResponseWriter, r *http.Request, v viewer, 
 		if c.Limit != nil {
 			u.Limit = clamp(*c.Limit, -1)
 		}
+		if c.Expires != nil {
+			u.Expires = *c.Expires
+			if u.Expires < 0 {
+				u.Expires = 0
+			}
+		}
+		if c.Note != nil {
+			n := strings.TrimSpace(*c.Note)
+			if len([]rune(n)) > 300 {
+				n = string([]rune(n)[:300])
+			}
+			u.Note = n
+		}
 	}
 	if in.Forget != "" {
 		delete(d.Users, in.Forget)
@@ -338,6 +373,7 @@ func (h *Handler) sharingPost(w http.ResponseWriter, r *http.Request, v viewer, 
 	for id, u := range shareStore.data.Users {
 		if n := d.Users[id]; n != nil {
 			n.Seen, n.Name, n.Profile, n.Asked = u.Seen, u.Name, u.Profile, u.Asked
+			n.Watched, n.Last, n.LastAt = u.Watched, u.Last, u.LastAt
 		} else if id != in.Forget {
 			d.Users[id] = u
 		}
@@ -349,10 +385,12 @@ func (h *Handler) sharingPost(w http.ResponseWriter, r *http.Request, v viewer, 
 		mode = set.Access
 	}
 	var cut []int
+	nowUnix := time.Now().Unix()
 	for _, p := range tracker.now() {
 		u := d.Users[strconv.Itoa(p.User)]
 		admin := u != nil && u.Admin
-		if !admin && !(mode == "everyone" || (mode == "chosen" && u != nil && u.Allowed)) {
+		expired := u != nil && u.Expires > 0 && nowUnix >= u.Expires
+		if !admin && (expired || !(mode == "everyone" || (mode == "chosen" && u != nil && u.Allowed))) {
 			cut = append(cut, p.User)
 		}
 	}

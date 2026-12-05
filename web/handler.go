@@ -115,10 +115,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p = "/" + strings.Trim(p, "/")
 	set := h.Settings()
 	v := viewerOf(r)
+	h.startPanel()
 	pol := h.policyFor(r.Context(), v, set)
 	if !pol.allowed {
 		msg := "This page is only available to Silo admins."
-		if pol.mode == "chosen" {
+		if pol.expired {
+			msg = "Your access to " + set.Name + " ended on " + time.Unix(pol.expires, 0).UTC().Format("2 Jan 2006") + ". Ask your Silo admin to renew it."
+		} else if pol.mode == "chosen" {
 			msg = "Ask your Silo admin to share " + set.Name + " with you."
 		}
 		if p == "/" || p == "/index.html" {
@@ -178,6 +181,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/api/sharing":
 		h.sharingGet(w, r, v, set)
 		return
+	case p == "/api/history":
+		h.historyGet(w, r, v)
+		return
 	}
 
 	c := h.Client()
@@ -229,8 +235,13 @@ func (h *Handler) state(w http.ResponseWriter, r *http.Request, c *xtream.Client
 		"playback":   set.Playback,
 		"admin":      v.admin,
 	}
-	if pol := h.policyFor(r.Context(), v, set); pol.perUser > 0 && !v.admin {
-		out["stream_limit"] = pol.perUser
+	if pol := h.policyFor(r.Context(), v, set); !v.admin {
+		if pol.perUser > 0 {
+			out["stream_limit"] = pol.perUser
+		}
+		if pol.expires > 0 {
+			out["expires"] = pol.expires
+		}
 	}
 	if c == nil {
 		msg := xtream.ErrNotConfigured.Error()
@@ -875,7 +886,7 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 		if len([]rune(title)) > 120 {
 			title = string([]rune(title)[:120])
 		}
-		if err := tracker.start(v, root, title, pol.perUser, pol.total); err != nil {
+		if err := tracker.start(v, root, title, typ, pol.perUser, pol.total); err != nil {
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
 			return
 		}

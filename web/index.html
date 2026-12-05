@@ -167,6 +167,16 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
 .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--mut);margin-left:6px;white-space:nowrap}
 .tag.warn{color:#ffcf6b}.tag.ok{color:#7ee2a8}
 .ed-b.on{border-color:#2e9e62;color:#7ee2a8}
+.tag.bad{color:#ff8a8a}
+.sh-who .sub{color:var(--mut);font-size:12.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:2px}
+.stat b{font-size:26px}.stat span{color:var(--mut);font-size:12.5px}
+.stat.warn b{color:#ffcf6b}.stat.bad b{color:#ff8a8a}
+.manage{background:var(--panel2);border-radius:10px;padding:12px;margin:2px 0 10px}
+.manage h4{margin:14px 0 4px;font-size:13px;color:var(--mut)}
+.sh-f input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:inherit;font:inherit}
+#shTabs{margin-left:8px}
 </style>
 </head>
 <body>
@@ -175,7 +185,6 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     <h1><span class="logo">📡</span><span id="title">IPTV</span></h1>
     <div class="acct" id="acct"></div>
     <div class="spacer"></div>
-    <button class="btn sm" id="share" style="display:none" title="Choose who can watch and limit their streams">👥 Sharing</button>
     <button class="btn sm" id="refresh" title="Reload lists from your provider">↻ Refresh</button>
   </header>
   <div id="main"></div>
@@ -213,8 +222,8 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
 
 <div class="editor" id="sharing">
   <div class="ed-head">
-    <h2>👥 Sharing</h2>
-    <span class="mut">Choose who can watch and how many streams each person can play at once.</span>
+    <h2>📊 IPTV Panel</h2>
+    <div class="tabs" id="shTabs"><button data-tab="now" aria-pressed="true">Now</button><button data-tab="people">People</button><button data-tab="history">History</button><button data-tab="settings">Sharing &amp; limits</button></div>
     <span style="flex:1"></span>
     <button class="btn sm pri" id="shDone">Done</button>
   </div>
@@ -259,7 +268,12 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
       var d = new Date(a.expires * 1000), days = Math.round((a.expires * 1000 - Date.now()) / 864e5);
       parts.push('<span class="pill"><span class="dot ' + (days < 7 ? "warn" : "") + '"></span>Expires <b>' + d.toLocaleDateString() + "</b>" + (days >= 0 && days < 60 ? " (" + days + " days)" : "") + "</span>");
     } else if (a.status) parts.push('<span class="pill">No expiry</span>');
-    if (a.max_connections) parts.push('<span class="pill">Connections <b>' + a.active_connections + "/" + a.max_connections + "</b></span>");
+    if (a.max_connections && st.admin) parts.push('<span class="pill">Connections <b>' + a.active_connections + "/" + a.max_connections + "</b></span>");
+    if (st.expires) {
+      var left = Math.ceil((st.expires * 1000 - Date.now()) / 864e5);
+      parts.push('<span class="pill"><span class="dot ' + (left <= 7 ? "warn" : "") + '"></span>Your access: <b>' + (left <= 1 ? "ends today" : left + " days left") + "</b></span>");
+    }
+    if (st.stream_limit) parts.push('<span class="pill">' + st.stream_limit + " stream" + (st.stream_limit === 1 ? "" : "s") + " at once</span>");
     el.innerHTML = parts.join("");
   }
 
@@ -267,7 +281,6 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     try { S.state = await api("/api/state", fresh ? { fresh: 1 } : null); }
     catch (e) { S.state = { configured: false, error: e.message }; }
     if (S.state.name) { $("title").textContent = S.state.name; document.title = S.state.name; }
-    $("share").style.display = S.state.admin ? "" : "none";
     renderAcct();
   }
 
@@ -287,7 +300,8 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
       '<select id="sort" title="Sort"></select>' +
       '<button class="btn sm" id="reo" style="display:none" title="Put the channels in this category in your own order">⇅ Reorder</button>' +
       '<button class="btn sm" id="edit" style="display:none" title="Rename, move, reorder and hide channels and groups">✎ Edit channels</button>' +
-      '<a class="btn sm" id="m3u" style="display:none" title="Download an M3U playlist of this category for VLC, Kodi or TiviMate">M3U</a></div>' +
+      '<a class="btn sm" id="m3u" style="display:none" title="Download an M3U playlist of this category for VLC, Kodi or TiviMate">M3U</a>' +
+      (st.admin ? '<button class="btn sm" id="panelBtn" title="Who\'s watching, who can watch, end dates and history">📊 Panel</button>' : "") + "</div>" +
       '<div class="layout" id="layout"><aside class="cats" id="cats"></aside><section id="content"></section></div>';
     $("tabs").onclick = function (e) { var b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); };
     var qt;
@@ -296,6 +310,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     $("sort").onchange = function () { S.sort[S.tab] = $("sort").value; store.set("sort", S.sort); updateReorderButton(); loadItems(); };
     $("reo").onclick = startReorder;
     $("edit").onclick = openEditor;
+    if ($("panelBtn")) $("panelBtn").onclick = openSharing;
     switchTab(S.tab);
   }
 
@@ -1177,13 +1192,32 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
         document.head.appendChild(sc);
       }).catch(function () {});
   }
-  // ---------- sharing (admins) ----------
-  // Who can watch, and how many streams each person plays at once. Silo
-  // doesn't tell plugins who its users are, so people appear here once
-  // they've opened the page.
-  var SH = { data: null, timer: null };
-  function opts(list, cur) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
+  // ---------- IPTV panel (admins) ----------
+  // Who's watching, who can watch, how long their access lasts, and what
+  // they watched. Silo doesn't tell plugins who its users are, so people
+  // appear here once they've opened the page.
+  var SH = { data: null, timer: null, tab: "now", open: null, hist: null, histUser: "", userHist: {} };
+  function opts(list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
   function nums(from, to, word) { var o = []; for (var i = from; i <= to; i++) o.push([i, i + " " + word + (i === 1 ? "" : "s")]); return o; }
+  function nowS() { return Math.floor(Date.now() / 1000); }
+  function dur(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); if (m === 60) { h++; m = 0; } return h ? h + "h" + (m ? " " + m + "m" : "") : Math.max(m, s ? 1 : 0) + "m"; }
+  function ago(t) { if (!t) return "never"; var s = nowS() - t; if (s < 90) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago"; if (s < 86400) return Math.round(s / 3600) + "h ago"; var d = Math.round(s / 86400); return d === 1 ? "yesterday" : d + " days ago"; }
+  function day(t) { return new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
+  function when(t) { var d = new Date(t * 1000), today = new Date(); return (d.toDateString() === today.toDateString() ? "Today" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); }
+  function kindIcon(k) { return k === "movie" ? "🎬" : k === "episode" ? "📺" : k === "catchup" ? "⏪" : "📡"; }
+  function nameOf(u) { return u.name || u.profile || ("User " + u.id); }
+  // A person's status: what decides whether they can watch right now.
+  function status(u) {
+    var d = SH.data;
+    if (u.admin) return { can: true, tag: '<span class="tag">Admin</span>' };
+    if (u.expires && u.expires <= nowS()) return { can: false, tag: '<span class="tag bad">Expired ' + day(u.expires) + "</span>", expired: true };
+    var shared = d.mode === "everyone" || (d.mode === "chosen" && u.allowed);
+    if (!shared) return { can: false, tag: u.asked ? '<span class="tag warn">Asked for access</span>' : '<span class="tag">No access</span>' };
+    if (!u.expires) return { can: true, tag: '<span class="tag ok">Active · no end date</span>' };
+    var days = Math.ceil((u.expires - nowS()) / 86400);
+    return { can: true, soon: days <= 7, tag: '<span class="tag ' + (days <= 7 ? "warn" : "ok") + '">' + (days <= 1 ? "Ends today" : days + " days left") + "</span>" };
+  }
+
   async function openSharing() {
     $("sharing").classList.add("open"); document.body.style.overflow = "hidden";
     pushLayer("sharing");
@@ -1196,81 +1230,148 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   function doCloseSharing() {
     clearInterval(SH.timer);
     $("sharing").classList.remove("open"); document.body.style.overflow = "";
-    $("share").focus({ preventScroll: true });
+    var b = $("panelBtn"); if (b) b.focus({ preventScroll: true });
   }
   $("shDone").onclick = closeSharing;
-  $("share").onclick = openSharing;
+  $("shTabs").onclick = function (e) { var b = e.target.closest("button[data-tab]"); if (!b) return; SH.tab = b.dataset.tab; SH.open = null; loadSharing(false, true); };
 
-  async function loadSharing(focus) {
-    try { SH.data = await api("/api/sharing"); }
-    catch (err) { $("shBody").innerHTML = '<div class="err">' + esc(err.message) + "</div>"; return; }
-    // Don't redraw under a select the admin is using.
+  async function loadSharing(focus, force) {
+    try {
+      SH.data = await api("/api/sharing");
+      if (SH.tab === "history") SH.hist = (await api("/api/history", SH.histUser ? { user: SH.histUser } : null)).items || [];
+      if (SH.open && !SH.userHist[SH.open]) SH.userHist[SH.open] = (await api("/api/history", { user: SH.open, limit: 30 })).items || [];
+    } catch (err) { $("shBody").innerHTML = '<div class="err">' + esc(err.message) + "</div>"; return; }
+    // Don't redraw under a field the admin is using.
     var a = document.activeElement;
-    if (!focus && a && a.tagName === "SELECT" && $("shBody").contains(a)) return;
+    if (!focus && !force && a && (a.tagName === "SELECT" || a.tagName === "INPUT") && $("sharing").contains(a)) return;
     var keep = a && a.dataset && a.dataset.key;
     renderSharing();
-    var f = keep ? $("shBody").querySelector('[data-key="' + keep + '"]') : (focus ? $("shMode") : null);
+    var f = keep ? $("sharing").querySelector('[data-key="' + keep + '"]') : (focus ? $("shTabs").querySelector('[aria-pressed="true"]') : null);
     if (f) f.focus({ preventScroll: true });
   }
 
   function renderSharing() {
-    var d = SH.data, name = (S.state && S.state.name) || "IPTV";
-    var acc = S.state && S.state.account, max = acc && +acc.max_connections;
-    var chosen = d.mode === "chosen";
-    var html = '<div class="sh-card"><div class="sh-grid">' +
+    document.querySelectorAll("#shTabs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.tab === SH.tab); });
+    var html = SH.tab === "now" ? panelNow() : SH.tab === "people" ? panelPeople() : SH.tab === "history" ? panelHistory() : panelSettings();
+    if (!SH.data.storage) html = '<div class="err">This Silo server can\'t store plugin data, so changes and history can\'t be saved. Update Silo.</div>' + html;
+    $("shBody").innerHTML = html;
+  }
+
+  function panelNow() {
+    var d = SH.data, users = d.users || [], now = d.playing || [];
+    var withAccess = 0, soon = [], expired = 0;
+    users.forEach(function (u) { var s = status(u); if (s.can && !u.admin) withAccess++; if (s.expired) expired++; if (s.soon || s.expired) soon.push(u); });
+    var acc = S.state && S.state.account;
+    var stat = function (n, label, cls) { return '<div class="stat ' + (cls || "") + '"><b>' + n + "</b><span>" + label + "</span></div>"; };
+    var html = '<div class="stats">' + stat(now.length, "watching now") + stat(withAccess, "people with access") + stat(soon.length - expired, "ending within 7 days", soon.length - expired ? "warn" : "") + stat(expired, "expired", expired ? "bad" : "") +
+      (acc && acc.max_connections ? stat(acc.active_connections + "/" + acc.max_connections, "provider connections") : "") +
+      (acc && acc.expires ? stat(Math.max(0, Math.round((acc.expires - nowS()) / 86400)), "days left on your provider", (acc.expires - nowS()) < 7 * 86400 ? "warn" : "") : "") + "</div>";
+    html += '<div class="sh-card"><h3>Watching now</h3>' + (now.length ? now.map(function (p) {
+      return '<div class="sh-row"><div class="sh-who"><b>' + esc(p.name || ("User " + p.user)) + "</b><small>" + kindIcon(p.kind) + " " + esc(p.title) + " · for " + dur(nowS() - p.started) + '</small></div><button class="ed-b" data-act="stop" data-id="' + esc(p.id) + '">■ Stop</button></div>';
+    }).join("") : '<div class="empty">Nobody is watching through Silo right now.</div>') + "</div>";
+    if (soon.length) html += '<div class="sh-card"><h3>Ending soon or expired</h3>' + soon.map(function (u) {
+      return '<div class="sh-row"><div class="sh-who"><b>' + esc(nameOf(u)) + "</b>" + status(u).tag + "</div>" + renewButtons(u) + "</div>";
+    }).join("") + "</div>";
+    return html;
+  }
+
+  function renewButtons(u) {
+    return '<button class="ed-b" data-act="renew" data-m="1" data-id="' + esc(u.id) + '">+1 month</button><button class="ed-b" data-act="renew" data-m="3" data-id="' + esc(u.id) + '">+3 months</button><button class="ed-b" data-act="renew" data-m="12" data-id="' + esc(u.id) + '">+1 year</button>';
+  }
+
+  function panelPeople() {
+    var d = SH.data, users = d.users || [], chosen = d.mode === "chosen";
+    if (!users.length) return '<div class="sh-card"><div class="empty">Nobody has opened ' + esc((S.state && S.state.name) || "IPTV") + " yet. People show up here once they open it in Silo or Silo+.</div></div>";
+    return '<div class="sh-card">' + users.map(function (u) {
+      var s = status(u), open = SH.open === u.id;
+      var share = u.admin ? "" : chosen
+        ? '<button class="ed-b' + (u.allowed ? " on" : "") + '" data-act="allow" data-id="' + esc(u.id) + '" data-key="allow' + esc(u.id) + '">' + (u.allowed ? "✓ Can watch" : "Can't watch") + "</button>"
+        : "";
+      var row = '<div class="sh-row"><div class="sh-who"><b>' + esc(nameOf(u)) + "</b>" + (u.profile && u.name && u.profile !== u.name ? "<small>" + esc(u.profile) + "</small>" : "") + s.tag +
+        (u.playing ? '<span class="tag ok">Watching now</span>' : "") +
+        '<div class="sub">Seen ' + ago(u.seen) + " · watched " + dur(u.watched || 0) + (u.last ? " · last: " + esc(u.last) : "") + (u.note ? " · 📝 " + esc(u.note) : "") + "</div></div>" +
+        share + '<button class="ed-b" data-act="manage" data-id="' + esc(u.id) + '" data-key="manage' + esc(u.id) + '" aria-expanded="' + open + '">' + (open ? "Close" : "Manage") + "</button></div>";
+      return row + (open ? managePerson(u) : "");
+    }).join("") + "</div>" + (chosen ? '<div class="sh-hint">Someone not listed? Ask them to open the page once; they\'ll appear as <b>Asked for access</b>.</div>' : "");
+  }
+
+  function managePerson(u) {
+    var d = SH.data, def = u.admin ? "No limit (admin)" : d.limit ? "Default (" + d.limit + ")" : "Default (no limit)";
+    var exp = u.expires ? new Date(u.expires * 1000) : null;
+    var iso = exp ? exp.getFullYear() + "-" + String(exp.getMonth() + 1).padStart(2, "0") + "-" + String(exp.getDate()).padStart(2, "0") : "";
+    var hist = SH.userHist[u.id];
+    return '<div class="manage">' +
+      (u.admin ? '<div class="sh-hint" style="margin:0">Admins always have access.</div>' :
+      '<div class="sh-grid"><label class="sh-f">Access ends<input type="date" data-act="expires" data-id="' + esc(u.id) + '" data-key="exp' + esc(u.id) + '" value="' + iso + '"></label>' +
+      '<div class="sh-f">Renew<div style="display:flex;gap:6px;flex-wrap:wrap">' + renewButtons(u) + '<button class="ed-b" data-act="never" data-id="' + esc(u.id) + '">No end date</button><button class="ed-b" data-act="endnow" data-id="' + esc(u.id) + '">End now</button></div></div></div>') +
+      '<div class="sh-grid" style="margin-top:12px"><label class="sh-f">Streams at once<select data-act="limit" data-id="' + esc(u.id) + '" data-key="limit' + esc(u.id) + '">' + opts([[0, def], [-1, "No limit"]].concat(nums(1, 10, "stream")), u.limit || 0) + "</select></label>" +
+      '<label class="sh-f" style="flex:1;min-width:220px">Note (only you see this)<input type="text" maxlength="300" data-act="note" data-id="' + esc(u.id) + '" data-key="note' + esc(u.id) + '" value="' + esc(u.note || "") + '" placeholder="e.g. paid until March"></label>' +
+      '<button class="ed-b" data-act="forget" data-id="' + esc(u.id) + '" title="Remove from this list">Remove from list</button></div>' +
+      '<h4>Recently watched</h4>' + (hist ? (hist.length ? hist.map(histRow).join("") : '<div class="empty">Nothing yet.</div>') : '<div class="empty">Loading…</div>') + "</div>";
+  }
+
+  function histRow(w) {
+    var why = w.why === "limit" ? '<span class="tag warn">stopped: stream limit</span>' : w.why === "admin" ? '<span class="tag warn">stopped by you</span>' : w.why === "access" ? '<span class="tag bad">access removed</span>' : "";
+    return '<div class="sh-row"><div class="sh-who"><b>' + kindIcon(w.kind) + " " + esc(w.title) + "</b>" + why + '<div class="sub">' + (SH.tab === "history" ? esc(w.name || ("User " + w.user)) + " · " : "") + when(w.start) + " · " + dur(w.end - w.start) + "</div></div></div>";
+  }
+
+  function panelHistory() {
+    var users = SH.data.users || [];
+    var html = '<div class="sh-card"><div class="sh-grid" style="margin-bottom:8px"><label class="sh-f">Show<select id="histUser" data-key="histUser">' + opts([["", "Everyone"]].concat(users.map(function (u) { return [u.id, nameOf(u)]; })), SH.histUser) + "</select></label></div>";
+    var items = SH.hist || [];
+    var total = items.reduce(function (n, w) { return n + (w.end - w.start); }, 0);
+    html += items.length ? '<div class="sh-hint" style="margin:0 0 6px">' + items.length + " streams · " + dur(total) + " watched</div>" + items.map(histRow).join("") : '<div class="empty">Nothing watched yet. Streams appear here a minute or so after they stop.</div>';
+    return html + "</div>";
+  }
+
+  function panelSettings() {
+    var d = SH.data, acc = S.state && S.state.account, max = acc && +acc.max_connections;
+    return '<div class="sh-card"><div class="sh-grid">' +
       '<label class="sh-f">Share with<select id="shMode" data-key="mode">' + opts([["admins", "Admins only"], ["everyone", "Everyone signed in"], ["chosen", "Only people I choose"]], d.mode) + "</select></label>" +
       '<label class="sh-f">Streams per person<select id="shLimit" data-key="limit">' + opts([[0, "No limit"]].concat(nums(1, 10, "stream")), d.limit) + "</select></label>" +
       '<label class="sh-f">Everyone together<select id="shTotal" data-key="total">' + opts([[0, "No limit"]].concat(nums(1, 20, "stream")), d.total) + "</select></label>" +
       "</div>" +
       '<div class="sh-hint">' + (max ? "Your provider allows <b>" + max + "</b> connection" + (max === 1 ? "" : "s") + " at once, so " + (d.total && d.total <= max ? "you're covered." : "set <b>Everyone together</b> to " + max + " or less.") + "<br>" : "") +
       "When someone starts one stream more than their limit, their oldest stream stops, so changing channel just works. " +
-      "Limits apply to admins only if you set one for them below. People with a limit always play through Silo and don't get VLC, copy-link or M3U links, which would skip it." +
-      (d.storage ? "" : '<br><b>This Silo server can\'t store plugin data, so changes can\'t be saved. Update Silo.</b>') + "</div></div>";
-
-    var users = d.users || [];
-    html += '<div class="sh-card"><h3>People</h3>' + (users.length ? users.map(function (u) {
-      var label = u.name || u.profile || ("User " + u.id);
-      var can = u.admin || d.mode === "everyone" || (chosen && u.allowed);
-      var tags = (u.admin ? '<span class="tag">Admin</span>' : "") +
-        (u.playing ? '<span class="tag ok">Watching ' + u.playing + "</span>" : "") +
-        (!can && u.asked ? '<span class="tag warn">Asked for access</span>' : "");
-      var share = u.admin ? "" : chosen
-        ? '<button class="ed-b' + (u.allowed ? " on" : "") + '" data-act="allow" data-id="' + esc(u.id) + '" data-key="allow' + esc(u.id) + '">' + (u.allowed ? "✓ Can watch" : "Can't watch") + "</button>"
-        : '<span class="tag">' + (can ? "Can watch" : "Admins only") + "</span>";
-      var def = u.admin ? "No limit (admin)" : d.limit ? "Default (" + d.limit + ")" : "Default (no limit)";
-      return '<div class="sh-row"><div class="sh-who"><b>' + esc(label) + "</b>" + (u.profile && u.name && u.profile !== u.name ? "<small>" + esc(u.profile) + "</small>" : "") + tags + "</div>" + share +
-        '<select data-act="limit" data-id="' + esc(u.id) + '" data-key="limit' + esc(u.id) + '" title="Streams at once">' + opts([[0, def], [-1, "No limit"]].concat(nums(1, 10, "stream")), u.limit || 0) + "</select>" +
-        '<button class="ed-b" data-act="forget" data-id="' + esc(u.id) + '" title="Remove from this list">✕</button></div>';
-    }).join("") : '<div class="empty">Nobody has opened ' + esc(name) + " yet. People show up here once they open it in Silo or Silo+, then you can share it with them.</div>") +
-      (chosen ? '<div class="sh-hint">Someone not on the list? Ask them to open ' + esc(name) + " once; they'll appear here as <b>Asked for access</b>.</div>" : "") + "</div>";
-
-    var now = d.playing || [];
-    html += '<div class="sh-card"><h3>Watching now</h3>' + (now.length ? now.map(function (p) {
-      var mins = Math.max(0, Math.round((Date.now() / 1000 - p.started) / 60));
-      return '<div class="sh-row"><div class="sh-who"><b>' + esc(p.name || ("User " + p.user)) + "</b><small>" + esc(p.title) + " · " + (mins < 1 ? "just now" : mins + " min") + '</small></div><button class="ed-b" data-act="stop" data-id="' + esc(p.id) + '">■ Stop</button></div>';
-    }).join("") : '<div class="empty">Nobody is watching through Silo right now.</div>') + "</div>";
-    $("shBody").innerHTML = html;
+      "Admins are only limited if you set a limit on their row in People. People with a limit always play through Silo and don't get VLC, copy-link or M3U links, which would skip it. " +
+      "Set an end date in People › Manage to give someone access until a set day; on that day they're signed out of the IPTV page and their streams stop.</div></div>";
   }
 
   async function saveSharing(change, note) {
     try { await apiPost("/api/sharing", null, change); if (note) toast(note); }
     catch (err) { toast("Not saved: " + err.message); }
-    await loadSharing(false);
+    await loadSharing(false, true);
   }
-  $("shBody").addEventListener("change", function (e) {
-    var t = e.target;
+  function userChange(id, c) { var u = {}; u[id] = c; return { users: u }; }
+  function findUser(id) { return (SH.data.users || []).find(function (u) { return u.id === id; }); }
+  $("sharing").addEventListener("change", function (e) {
+    var t = e.target, id = t.dataset.id;
     if (t.id === "shMode") saveSharing({ mode: t.value });
     else if (t.id === "shLimit") saveSharing({ limit: +t.value });
     else if (t.id === "shTotal") saveSharing({ total: +t.value });
-    else if (t.dataset.act === "limit") { var u = {}; u[t.dataset.id] = { limit: +t.value }; saveSharing({ users: u }); }
+    else if (t.id === "histUser") { SH.histUser = t.value; loadSharing(false, true); }
+    else if (t.dataset.act === "limit") saveSharing(userChange(id, { limit: +t.value }));
+    else if (t.dataset.act === "note") saveSharing(userChange(id, { note: t.value }), "Note saved.");
+    else if (t.dataset.act === "expires" && t.value) {
+      var end = Math.floor(new Date(t.value + "T23:59:59").getTime() / 1000);
+      saveSharing(userChange(id, { expires: end }), "Access ends " + day(end) + ".");
+    }
   });
-  $("shBody").addEventListener("click", function (e) {
+  $("sharing").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-act]"); if (!b) return;
-    var id = b.dataset.id, act = b.dataset.act;
-    if (act === "allow") {
-      var cur = (SH.data.users || []).find(function (u) { return u.id === id; });
-      var u = {}; u[id] = { allowed: !(cur && cur.allowed) }; saveSharing({ users: u });
-    } else if (act === "forget") saveSharing({ forget: id }, "Removed. They'll reappear if they open the page again.");
+    var id = b.dataset.id, act = b.dataset.act, u = findUser(id);
+    if (act === "allow") saveSharing(userChange(id, { allowed: !(u && u.allowed) }));
+    else if (act === "manage") { SH.open = SH.open === id ? null : id; delete SH.userHist[id]; loadSharing(false, true); }
+    else if (act === "renew") {
+      var base = new Date(Math.max(Date.now(), (u && u.expires || 0) * 1000));
+      base.setMonth(base.getMonth() + (+b.dataset.m)); base.setHours(23, 59, 59, 0);
+      var end = Math.floor(base.getTime() / 1000), c = { expires: end };
+      if (SH.data.mode === "chosen") c.allowed = true;
+      saveSharing(userChange(id, c), nameOf(u || { id: id }) + " can watch until " + day(end) + ".");
+    }
+    else if (act === "never") saveSharing(userChange(id, { expires: 0 }), "No end date.");
+    else if (act === "endnow") saveSharing(userChange(id, { expires: nowS() }), "Access ended.");
+    else if (act === "forget") { SH.open = null; saveSharing({ forget: id }, "Removed. They'll reappear if they open the page again."); }
     else if (act === "stop") saveSharing({ stop: id }, "Stream stopped.");
   });
 
@@ -1282,8 +1383,8 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       if (S.tab !== "fav") switchTab("fav");
     }
-    // Silo+ opens the page at #share for sharing and stream limits.
-    if (location.hash === "#share" && S.state && S.state.admin) {
+    // Silo+ opens the page at #panel (or #share) for the IPTV panel.
+    if ((location.hash === "#share" || location.hash === "#panel") && S.state && S.state.admin) {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       openSharing();
       return;

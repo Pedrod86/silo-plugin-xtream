@@ -37,12 +37,27 @@ type playing struct {
 	user    int
 	name    string
 	title   string
+	kind    string
 	started time.Time
 	last    time.Time
 }
 
+// Watch is one finished (or current) stream in the watch history.
+type Watch struct {
+	User  int    `json:"user"`
+	Name  string `json:"name,omitempty"`
+	Title string `json:"title"`
+	Kind  string `json:"kind,omitempty"`
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
+	// Why is set when the stream didn't end by itself: "limit", "admin"
+	// or "access".
+	Why string `json:"why,omitempty"`
+}
+
 type rootInfo struct {
 	title string
+	kind  string
 	seen  time.Time
 }
 
@@ -59,6 +74,8 @@ type streams struct {
 	active  map[streamKey]*playing
 	stopped map[streamKey]string
 	swept   time.Time
+	// ended are finished streams not yet handed to the history.
+	ended []Watch
 }
 
 // PlayingNow is a stream someone is watching, for the admin's list.
@@ -67,7 +84,36 @@ type PlayingNow struct {
 	User    int    `json:"user"`
 	Name    string `json:"name"`
 	Title   string `json:"title"`
+	Kind    string `json:"kind,omitempty"`
 	Started int64  `json:"started"`
+}
+
+// finish moves a stream from playing to the history. Callers hold s.mu.
+func (s *streams) finish(k streamKey, why string) {
+	p := s.active[k]
+	if p == nil {
+		return
+	}
+	delete(s.active, k)
+	if p.last.Sub(p.started) >= 5*time.Second || why != "" {
+		s.ended = append(s.ended, Watch{User: p.user, Name: p.name, Title: p.title, Kind: p.kind, Start: p.started.Unix(), End: p.last.Unix(), Why: why})
+		if len(s.ended) > 1000 {
+			s.ended = s.ended[len(s.ended)-1000:]
+		}
+	}
+}
+
+// takeEnded sweeps idle streams and returns the streams that finished since
+// the last call.
+func (s *streams) takeEnded() []Watch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.swept = time.Time{}
+	s.sweep(time.Now())
+	out := s.ended
+	s.ended = nil
+	return out
 }
 
 // errLimit is shown when a stream can't start.
@@ -101,7 +147,7 @@ func (s *streams) sweep(now time.Time) {
 	}
 	for k, v := range s.active {
 		if now.Sub(v.last) > streamIdle {
-			delete(s.active, k)
+			s.finish(k, "")
 		}
 	}
 	if len(s.stopped) > 500 {
@@ -176,7 +222,7 @@ func (s *streams) keyOf(p *playing) streamKey {
 
 // start begins a stream for a person, stopping their oldest streams if this
 // one would go over their limit. perUser and total are 0 for no limit.
-func (s *streams) start(v viewer, root, title string, perUser, total int) error {
+func (s *streams) start(v viewer, root, title, kind string, perUser, total int) error {
 	if v.id <= 0 || root == "" {
 		return nil
 	}
@@ -207,16 +253,16 @@ func (s *streams) start(v viewer, root, title string, perUser, total int) error 
 	}
 	for _, p := range mine[:drop] {
 		ok := s.keyOf(p)
-		delete(s.active, ok)
+		s.finish(ok, "limit")
 		s.stopped[ok] = why
 	}
-	s.roots[root] = rootInfo{title: title, seen: now}
+	s.roots[root] = rootInfo{title: title, kind: kind, seen: now}
 	p := s.active[k]
 	if p == nil {
 		p = &playing{user: v.id, started: now}
 		s.active[k] = p
 	}
-	p.name, p.title, p.last = v.label(), title, now
+	p.name, p.title, p.kind, p.last = v.label(), title, kind, now
 	return nil
 }
 
@@ -249,7 +295,7 @@ func (s *streams) touch(v viewer, tok string, perUser, total int) string {
 			return fmt.Sprintf("All %d streams are in use right now.", total)
 		}
 		if p == nil {
-			p = &playing{user: v.id, started: now, title: s.roots[root].title}
+			p = &playing{user: v.id, started: now, title: s.roots[root].title, kind: s.roots[root].kind}
 			s.active[k] = p
 		}
 	}
@@ -264,7 +310,7 @@ func (s *streams) stop(id string) bool {
 	s.init()
 	for k := range s.active {
 		if streamID(k) == id {
-			delete(s.active, k)
+			s.finish(k, "admin")
 			s.stopped[k] = "Your Silo admin stopped this stream."
 			return true
 		}
@@ -279,7 +325,7 @@ func (s *streams) stopUser(user int, why string) {
 	s.init()
 	for k := range s.active {
 		if k.user == user {
-			delete(s.active, k)
+			s.finish(k, "access")
 			s.stopped[k] = why
 		}
 	}
@@ -296,7 +342,7 @@ func (s *streams) now() []PlayingNow {
 	out := []PlayingNow{}
 	for k, p := range s.active {
 		if t.Sub(p.last) <= streamIdle {
-			out = append(out, PlayingNow{ID: streamID(k), User: k.user, Name: p.name, Title: p.title, Started: p.started.Unix()})
+			out = append(out, PlayingNow{ID: streamID(k), User: k.user, Name: p.name, Title: p.title, Kind: p.kind, Started: p.started.Unix()})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Started > out[j].Started })

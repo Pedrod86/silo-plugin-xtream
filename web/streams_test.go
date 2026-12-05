@@ -9,7 +9,7 @@ import (
 func TestStreamLimitStopsOldest(t *testing.T) {
 	var s streams
 	amy := viewer{id: 2, name: "amy"}
-	if err := s.start(amy, "A", "Channel A", 1, 0); err != nil {
+	if err := s.start(amy, "A", "Channel A", "live", 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	s.child("A", []string{"seg1"})
@@ -17,7 +17,7 @@ func TestStreamLimitStopsOldest(t *testing.T) {
 		t.Fatalf("segment of a playing stream refused: %s", msg)
 	}
 	// Flicking to another channel stops the first.
-	if err := s.start(amy, "B", "Channel B", 1, 0); err != nil {
+	if err := s.start(amy, "B", "Channel B", "live", 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if msg := s.touch(amy, "seg1", 1, 0); !strings.Contains(msg, "Stopped") {
@@ -38,14 +38,14 @@ func TestStreamLimitStopsOldest(t *testing.T) {
 func TestStreamTotalLimit(t *testing.T) {
 	var s streams
 	amy, ben := viewer{id: 2}, viewer{id: 3}
-	if err := s.start(amy, "A", "A", 0, 1); err != nil {
+	if err := s.start(amy, "A", "A", "live", 0, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.start(ben, "B", "B", 0, 1); err == nil {
+	if err := s.start(ben, "B", "B", "live", 0, 1); err == nil {
 		t.Fatal("second person started past the total limit")
 	}
 	// Amy can still switch: her own stream makes room.
-	if err := s.start(amy, "C", "C", 0, 1); err != nil {
+	if err := s.start(amy, "C", "C", "live", 0, 1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,8 +53,8 @@ func TestStreamTotalLimit(t *testing.T) {
 func TestStreamResumeOverLimit(t *testing.T) {
 	var s streams
 	amy := viewer{id: 2}
-	_ = s.start(amy, "A", "A", 1, 0)
-	_ = s.start(amy, "B", "B", 1, 0)
+	_ = s.start(amy, "A", "A", "live", 1, 0)
+	_ = s.start(amy, "B", "B", "live", 1, 0)
 	// A went quiet long ago (paused), then B started; A's stop message wins.
 	if msg := s.touch(amy, "A", 1, 0); msg == "" {
 		t.Fatal("stopped stream resumed")
