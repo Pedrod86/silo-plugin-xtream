@@ -63,7 +63,7 @@ func build(entries []*pluginv1.ConfigEntry) *state {
 	}
 	set := web.Settings{
 		Name:     strings.TrimSpace(cfg["display_name"]),
-		Access:   pick(cfg["access"], "admins", "admins", "everyone"),
+		Access:   pick(cfg["access"], "admins", "admins", "everyone", "chosen"),
 		Links:    pick(cfg["direct_links"], "admins", "admins", "everyone", "off"),
 		Playback: pick(cfg["playback"], "proxy", "proxy", "direct"),
 	}

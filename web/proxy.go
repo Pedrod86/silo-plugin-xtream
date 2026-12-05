@@ -180,7 +180,7 @@ func (p *Proxy) ServeToken(w http.ResponseWriter, r *http.Request, tokWithExt st
 		p.serveRange(w, r, orig, ext, rangeHdr)
 		return
 	}
-	p.serveWhole(w, r, orig, ext)
+	p.serveWhole(w, r, orig, ext, tok)
 }
 
 func isPlaylistExt(ext string) bool { return ext == "m3u8" || ext == "m3u" }
@@ -258,7 +258,7 @@ func upstreamError(w http.ResponseWriter, res *http.Response) {
 }
 
 // serveWhole proxies a playlist, segment, key or image.
-func (p *Proxy) serveWhole(w http.ResponseWriter, r *http.Request, orig, ext string) {
+func (p *Proxy) serveWhole(w http.ResponseWriter, r *http.Request, orig, ext, tok string) {
 	res, err := p.fetch(r.Context(), orig, "")
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
@@ -286,7 +286,10 @@ func (p *Proxy) serveWhole(w http.ResponseWriter, r *http.Request, orig, ext str
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the IPTV server didn't send an HLS playlist for this channel"})
 			return
 		}
-		out := RewritePlaylist(body, res.Request.URL, p.Sealer)
+		var kids []string
+		out := RewritePlaylist(body, res.Request.URL, p.Sealer, &kids)
+		// Fetching what the playlist lists counts as watching its stream.
+		tracker.child(tok, kids)
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
@@ -480,7 +483,17 @@ var uriAttr = regexp.MustCompile(`URI="([^"]*)"`)
 // RewritePlaylist points every URI in an HLS playlist back at the proxy.
 // Tokens are relative to the playlist's own proxy URL (all proxy URLs sit
 // in the same p/ folder), so the page's mount path never matters.
-func RewritePlaylist(body []byte, base *url.URL, s *Sealer) []byte {
+func RewritePlaylist(body []byte, base *url.URL, s *Sealer, kids ...*[]string) []byte {
+	note := func(link string) string {
+		if len(kids) > 0 && kids[0] != nil && link != "" && !strings.Contains(link, ":") {
+			tok := link
+			if i := strings.IndexByte(tok, '.'); i >= 0 {
+				tok = tok[:i]
+			}
+			*kids[0] = append(*kids[0], tok)
+		}
+		return link
+	}
 	var out bytes.Buffer
 	nextIsPlaylist := false
 	sc := bufio.NewScanner(bytes.NewReader(body))
@@ -498,10 +511,10 @@ func RewritePlaylist(body []byte, base *url.URL, s *Sealer) []byte {
 			isPl := strings.HasPrefix(trim, "#EXT-X-MEDIA") || strings.HasPrefix(trim, "#EXT-X-I-FRAME-STREAM-INF")
 			out.WriteString(uriAttr.ReplaceAllStringFunc(line, func(m string) string {
 				raw := uriAttr.FindStringSubmatch(m)[1]
-				return `URI="` + rel(s, base, raw, isPl) + `"`
+				return `URI="` + note(rel(s, base, raw, isPl)) + `"`
 			}))
 		default:
-			out.WriteString(rel(s, base, trim, nextIsPlaylist))
+			out.WriteString(note(rel(s, base, trim, nextIsPlaylist)))
 			nextIsPlaylist = false
 		}
 		out.WriteByte('\n')

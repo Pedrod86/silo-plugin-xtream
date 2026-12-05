@@ -59,6 +59,12 @@
       "method": "POST",
       "path": "/xtream/api/edits",
       "access": "admin"
+    },
+    {
+      "id": "sharing",
+      "method": "POST",
+      "path": "/xtream/api/sharing",
+      "access": "admin"
     }
   ],
   "global_config_schema": [
@@ -131,7 +137,7 @@
     {
       "key": "access",
       "title": "Who can use it",
-      "description": "Admins only: only Silo admins see the page. Everyone signed in: every Silo user can watch, using your subscription and its connection limit.",
+      "description": "Admins only: only Silo admins see the page. Everyone signed in: every Silo user can watch. Only people I choose: tick people in the page's 👥 Sharing panel, where you can also limit how many streams each person plays at once.",
       "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
       "admin_form": {
         "fields": [
@@ -148,6 +154,10 @@
               {
                 "value": "everyone",
                 "label": "Everyone signed in"
+              },
+              {
+                "value": "chosen",
+                "label": "Only people I choose"
               }
             ]
           }

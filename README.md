@@ -33,6 +33,17 @@ Watch your IPTV subscription inside Silo. Enter the server URL, username and pas
 | Hide categories | Comma-separated words, e.g. `adult, xxx`. Any category or channel whose name contains one is hidden everywhere, including M3U files. |
 | User agent | Sent to your provider. The default looks like VLC because many providers only answer media players. Change it only if your provider asks for a specific app. |
 
+## Sharing and stream limits
+
+Admins get a **👥 Sharing** button at the top of the page (Silo+ can open it at `#share`).
+
+- **Share with**: *Admins only*, *Everyone signed in*, or *Only people I choose*. With the last one, tick **Can watch** next to each person. Silo doesn't tell plugins who its users are, so people appear in the list once they've opened the page; someone without access shows up as **Asked for access**.
+- **Streams per person**: how many streams someone can play at once, with a per-person override (or *No limit*). Admins are only limited if you set a limit on their row.
+- **Everyone together**: a cap across all people, e.g. your provider's connection limit.
+- **Watching now** lists who is playing what, with a **Stop** button.
+
+When someone starts one stream more than their limit, their oldest stream stops, so changing channel works and a second device takes over from the first. People with a limit always play through Silo and don't get VLC, copy-link or M3U links, which would skip the count. Removing someone's access stops what they're watching.
+
 ## Edit channels
 
 Admins see **✎ Edit channels** on the Live TV tab. You can rename, reorder and hide channels and groups, move channels to another group, and make your own groups.

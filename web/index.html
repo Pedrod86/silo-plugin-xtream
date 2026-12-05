@@ -152,6 +152,21 @@ body.tv{font-size:17px}
 @media (max-width:760px){.ed-body{grid-template-columns:1fr;grid-template-rows:minmax(140px,34vh) 1fr}}
 body.tv .ed-b{padding:7px 10px;font-size:14px}
 #edGroups .ed-b{padding:5px 7px}
+.sh-body{overflow:auto;display:grid;gap:14px;align-content:start;flex:1;min-height:0}
+.sh-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.sh-card h3{margin:0 0 10px;font-size:15px}
+.sh-grid{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+.sh-f{display:grid;gap:5px;font-size:13px;color:var(--mut)}
+.sh-f select{min-width:190px}
+.sh-hint{color:var(--mut);font-size:12.5px;margin-top:10px;line-height:1.45}
+.sh-row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid var(--line);flex-wrap:wrap}
+.sh-row:first-of-type{border-top:0}
+.sh-who{flex:1;min-width:180px}
+.sh-who b{font-weight:600}
+.sh-who small{color:var(--mut);margin-left:6px}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--mut);margin-left:6px;white-space:nowrap}
+.tag.warn{color:#ffcf6b}.tag.ok{color:#7ee2a8}
+.ed-b.on{border-color:#2e9e62;color:#7ee2a8}
 </style>
 </head>
 <body>
@@ -160,6 +175,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     <h1><span class="logo">📡</span><span id="title">IPTV</span></h1>
     <div class="acct" id="acct"></div>
     <div class="spacer"></div>
+    <button class="btn sm" id="share" style="display:none" title="Choose who can watch and limit their streams">👥 Sharing</button>
     <button class="btn sm" id="refresh" title="Reload lists from your provider">↻ Refresh</button>
   </header>
   <div id="main"></div>
@@ -193,6 +209,16 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     <div class="ed-col"><h3>Groups</h3><div id="edGroups"></div></div>
     <div class="ed-col"><h3 id="edChTitle">Channels</h3><div id="edChans"></div></div>
   </div>
+</div>
+
+<div class="editor" id="sharing">
+  <div class="ed-head">
+    <h2>👥 Sharing</h2>
+    <span class="mut">Choose who can watch and how many streams each person can play at once.</span>
+    <span style="flex:1"></span>
+    <button class="btn sm pri" id="shDone">Done</button>
+  </div>
+  <div class="sh-body" id="shBody"></div>
 </div>
 
 <script>
@@ -241,6 +267,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     try { S.state = await api("/api/state", fresh ? { fresh: 1 } : null); }
     catch (e) { S.state = { configured: false, error: e.message }; }
     if (S.state.name) { $("title").textContent = S.state.name; document.title = S.state.name; }
+    $("share").style.display = S.state.admin ? "" : "none";
     renderAcct();
   }
 
@@ -605,6 +632,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     if (top === "player" || (!top && $("player").classList.contains("open"))) doClosePlayer();
     else if (top === "sheet" || (!top && $("detail").classList.contains("open"))) doCloseSheet();
     else if (top === "editor" || (!top && $("editor").classList.contains("open"))) doCloseEditor();
+    else if (top === "sharing" || (!top && $("sharing").classList.contains("open"))) doCloseSharing();
   });
   var sheetReturn = null;
   function openSheet(html) {
@@ -648,7 +676,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   async function addLinks(o) {
     if (!S.state.can_link) return;
     try {
-      var r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext || "" });
+      var r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext || "", links: 1 });
       if (!r.link) return;
       var el = $("dLinks"); if (!el) return;
       el.style.display = "contents";
@@ -815,7 +843,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     $("pTitle").textContent = o.title; $("pSub").textContent = o.sub || "";
     msg('<span class="spin"></span> Loading…');
     var r;
-    try { r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext }); } catch (e) { msg("<b>Can't play this.</b><br><small>" + esc(e.message) + "</small>"); return; }
+    try { r = await api("/api/play", { type: o.type, id: o.id, ext: o.ext, title: o.title || "" }); } catch (e) { msg("<b>Can't play this.</b><br><small>" + esc(e.message) + "</small>"); return; }
     setLinks(r.link);
     P.file = o;
     video.onloadedmetadata = function () { msg(""); };
@@ -838,7 +866,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     return cs.visibility !== "hidden" && cs.display !== "none";
   }
   function focusables() {
-    var scope = $("detail").classList.contains("open") ? $("sheet") : $("editor").classList.contains("open") ? $("editor") : $("main");
+    var scope = $("detail").classList.contains("open") ? $("sheet") : $("editor").classList.contains("open") ? $("editor") : $("sharing").classList.contains("open") ? $("sharing") : $("main");
     return Array.prototype.filter.call(scope.querySelectorAll('button:not([disabled]),a[href],input,select,[tabindex="0"]'), visible);
   }
   // Moves focus to the nearest element in a direction, preferring ones in the
@@ -900,6 +928,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     }
     if (e.key === "Escape" && $("detail").classList.contains("open")) { e.preventDefault(); closeSheet(); return; }
     if (e.key === "Escape" && $("editor").classList.contains("open")) { e.preventDefault(); closeEditor(); return; }
+    if (e.key === "Escape" && $("sharing").classList.contains("open")) { e.preventDefault(); closeSharing(); return; }
     if (S.reorder && S.picked !== null && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault(); moveChannel(S.picked, e.key === "ArrowUp" ? -1 : 1); return;
     }
@@ -1148,6 +1177,103 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
         document.head.appendChild(sc);
       }).catch(function () {});
   }
+  // ---------- sharing (admins) ----------
+  // Who can watch, and how many streams each person plays at once. Silo
+  // doesn't tell plugins who its users are, so people appear here once
+  // they've opened the page.
+  var SH = { data: null, timer: null };
+  function opts(list, cur) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
+  function nums(from, to, word) { var o = []; for (var i = from; i <= to; i++) o.push([i, i + " " + word + (i === 1 ? "" : "s")]); return o; }
+  async function openSharing() {
+    $("sharing").classList.add("open"); document.body.style.overflow = "hidden";
+    pushLayer("sharing");
+    $("shBody").innerHTML = '<div class="empty">Loading…</div>';
+    await loadSharing(true);
+    clearInterval(SH.timer);
+    SH.timer = setInterval(function () { loadSharing(false); }, 10000);
+  }
+  function closeSharing() { popLayer("sharing", doCloseSharing); }
+  function doCloseSharing() {
+    clearInterval(SH.timer);
+    $("sharing").classList.remove("open"); document.body.style.overflow = "";
+    $("share").focus({ preventScroll: true });
+  }
+  $("shDone").onclick = closeSharing;
+  $("share").onclick = openSharing;
+
+  async function loadSharing(focus) {
+    try { SH.data = await api("/api/sharing"); }
+    catch (err) { $("shBody").innerHTML = '<div class="err">' + esc(err.message) + "</div>"; return; }
+    // Don't redraw under a select the admin is using.
+    var a = document.activeElement;
+    if (!focus && a && a.tagName === "SELECT" && $("shBody").contains(a)) return;
+    var keep = a && a.dataset && a.dataset.key;
+    renderSharing();
+    var f = keep ? $("shBody").querySelector('[data-key="' + keep + '"]') : (focus ? $("shMode") : null);
+    if (f) f.focus({ preventScroll: true });
+  }
+
+  function renderSharing() {
+    var d = SH.data, name = (S.state && S.state.name) || "IPTV";
+    var acc = S.state && S.state.account, max = acc && +acc.max_connections;
+    var chosen = d.mode === "chosen";
+    var html = '<div class="sh-card"><div class="sh-grid">' +
+      '<label class="sh-f">Share with<select id="shMode" data-key="mode">' + opts([["admins", "Admins only"], ["everyone", "Everyone signed in"], ["chosen", "Only people I choose"]], d.mode) + "</select></label>" +
+      '<label class="sh-f">Streams per person<select id="shLimit" data-key="limit">' + opts([[0, "No limit"]].concat(nums(1, 10, "stream")), d.limit) + "</select></label>" +
+      '<label class="sh-f">Everyone together<select id="shTotal" data-key="total">' + opts([[0, "No limit"]].concat(nums(1, 20, "stream")), d.total) + "</select></label>" +
+      "</div>" +
+      '<div class="sh-hint">' + (max ? "Your provider allows <b>" + max + "</b> connection" + (max === 1 ? "" : "s") + " at once, so " + (d.total && d.total <= max ? "you're covered." : "set <b>Everyone together</b> to " + max + " or less.") + "<br>" : "") +
+      "When someone starts one stream more than their limit, their oldest stream stops, so changing channel just works. " +
+      "Limits apply to admins only if you set one for them below. People with a limit always play through Silo and don't get VLC, copy-link or M3U links, which would skip it." +
+      (d.storage ? "" : '<br><b>This Silo server can\'t store plugin data, so changes can\'t be saved. Update Silo.</b>') + "</div></div>";
+
+    var users = d.users || [];
+    html += '<div class="sh-card"><h3>People</h3>' + (users.length ? users.map(function (u) {
+      var label = u.name || u.profile || ("User " + u.id);
+      var can = u.admin || d.mode === "everyone" || (chosen && u.allowed);
+      var tags = (u.admin ? '<span class="tag">Admin</span>' : "") +
+        (u.playing ? '<span class="tag ok">Watching ' + u.playing + "</span>" : "") +
+        (!can && u.asked ? '<span class="tag warn">Asked for access</span>' : "");
+      var share = u.admin ? "" : chosen
+        ? '<button class="ed-b' + (u.allowed ? " on" : "") + '" data-act="allow" data-id="' + esc(u.id) + '" data-key="allow' + esc(u.id) + '">' + (u.allowed ? "✓ Can watch" : "Can't watch") + "</button>"
+        : '<span class="tag">' + (can ? "Can watch" : "Admins only") + "</span>";
+      var def = u.admin ? "No limit (admin)" : d.limit ? "Default (" + d.limit + ")" : "Default (no limit)";
+      return '<div class="sh-row"><div class="sh-who"><b>' + esc(label) + "</b>" + (u.profile && u.name && u.profile !== u.name ? "<small>" + esc(u.profile) + "</small>" : "") + tags + "</div>" + share +
+        '<select data-act="limit" data-id="' + esc(u.id) + '" data-key="limit' + esc(u.id) + '" title="Streams at once">' + opts([[0, def], [-1, "No limit"]].concat(nums(1, 10, "stream")), u.limit || 0) + "</select>" +
+        '<button class="ed-b" data-act="forget" data-id="' + esc(u.id) + '" title="Remove from this list">✕</button></div>';
+    }).join("") : '<div class="empty">Nobody has opened ' + esc(name) + " yet. People show up here once they open it in Silo or Silo+, then you can share it with them.</div>") +
+      (chosen ? '<div class="sh-hint">Someone not on the list? Ask them to open ' + esc(name) + " once; they'll appear here as <b>Asked for access</b>.</div>" : "") + "</div>";
+
+    var now = d.playing || [];
+    html += '<div class="sh-card"><h3>Watching now</h3>' + (now.length ? now.map(function (p) {
+      var mins = Math.max(0, Math.round((Date.now() / 1000 - p.started) / 60));
+      return '<div class="sh-row"><div class="sh-who"><b>' + esc(p.name || ("User " + p.user)) + "</b><small>" + esc(p.title) + " · " + (mins < 1 ? "just now" : mins + " min") + '</small></div><button class="ed-b" data-act="stop" data-id="' + esc(p.id) + '">■ Stop</button></div>';
+    }).join("") : '<div class="empty">Nobody is watching through Silo right now.</div>') + "</div>";
+    $("shBody").innerHTML = html;
+  }
+
+  async function saveSharing(change, note) {
+    try { await apiPost("/api/sharing", null, change); if (note) toast(note); }
+    catch (err) { toast("Not saved: " + err.message); }
+    await loadSharing(false);
+  }
+  $("shBody").addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.id === "shMode") saveSharing({ mode: t.value });
+    else if (t.id === "shLimit") saveSharing({ limit: +t.value });
+    else if (t.id === "shTotal") saveSharing({ total: +t.value });
+    else if (t.dataset.act === "limit") { var u = {}; u[t.dataset.id] = { limit: +t.value }; saveSharing({ users: u }); }
+  });
+  $("shBody").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]"); if (!b) return;
+    var id = b.dataset.id, act = b.dataset.act;
+    if (act === "allow") {
+      var cur = (SH.data.users || []).find(function (u) { return u.id === id; });
+      var u = {}; u[id] = { allowed: !(cur && cur.allowed) }; saveSharing({ users: u });
+    } else if (act === "forget") saveSharing({ forget: id }, "Removed. They'll reappear if they open the page again.");
+    else if (act === "stop") saveSharing({ stop: id }, "Stream stopped.");
+  });
+
   loadState(false).then(function () {
     renderShell();
     shareFavs();
@@ -1155,6 +1281,12 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     if (location.hash === "#fav") {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       if (S.tab !== "fav") switchTab("fav");
+    }
+    // Silo+ opens the page at #share for sharing and stream limits.
+    if (location.hash === "#share" && S.state && S.state.admin) {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+      openSharing();
+      return;
     }
     // Silo+ opens the page at #edit for the channel editor.
     if (location.hash === "#edit" && S.state && S.state.admin && S.state.configured) {

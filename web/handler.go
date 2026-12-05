@@ -60,18 +60,41 @@ type Handler struct {
 const (
 	headerUserID   = "X-Silo-User-Id"
 	headerUserRole = "X-Silo-User-Role"
+	headerUserName = "X-Silo-User-Name"
+	headerProfile  = "X-Silo-Profile-Name"
 )
 
-type viewer struct{ admin bool }
+// viewer is the signed-in person a request comes from. id is 0 on hosts
+// that don't say who it is.
+type viewer struct {
+	admin         bool
+	id            int
+	name, profile string
+}
 
 func viewerOf(r *http.Request) viewer {
-	id := strings.TrimSpace(r.Header.Get(headerUserID))
-	if id == "" || id == "0" {
+	id, _ := strconv.Atoi(strings.TrimSpace(r.Header.Get(headerUserID)))
+	if id <= 0 {
 		// Hosts that predate viewer headers only reach this route for
 		// signed-in users (access: authenticated); treat them as the owner.
 		return viewer{admin: true}
 	}
-	return viewer{admin: strings.EqualFold(r.Header.Get(headerUserRole), "admin")}
+	return viewer{
+		admin:   strings.EqualFold(r.Header.Get(headerUserRole), "admin"),
+		id:      id,
+		name:    strings.TrimSpace(r.Header.Get(headerUserName)),
+		profile: strings.TrimSpace(r.Header.Get(headerProfile)),
+	}
+}
+
+func (v viewer) label() string {
+	if v.name != "" {
+		return v.name
+	}
+	if v.profile != "" {
+		return v.profile
+	}
+	return "User " + strconv.Itoa(v.id)
 }
 
 func (s Settings) canLink(v viewer) bool {
@@ -92,18 +115,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p = "/" + strings.Trim(p, "/")
 	set := h.Settings()
 	v := viewerOf(r)
-	if !v.admin && set.Access != "everyone" {
+	pol := h.policyFor(r.Context(), v, set)
+	if !pol.allowed {
+		msg := "This page is only available to Silo admins."
+		if pol.mode == "chosen" {
+			msg = "Ask your Silo admin to share " + set.Name + " with you."
+		}
 		if p == "/" || p == "/index.html" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>IPTV</title><body style="font:16px system-ui;background:#0b0f1a;color:#dfe6f5;display:grid;place-items:center;height:100vh;margin:0"><p>This page is only available to Silo admins.</p>`)
+			_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>IPTV</title><body style="font:16px system-ui;background:#0b0f1a;color:#dfe6f5;display:grid;place-items:center;height:100vh;margin:0"><p>`+msg+`</p>`)
 			return
 		}
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only Silo admins can use this"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": msg})
 		return
+	}
+	// People with a stream limit always play through Silo, where the limit
+	// is counted, and never get direct links that would skip it.
+	if pol.limited() && !v.admin {
+		set.Playback = "proxy"
+		set.Links = "off"
 	}
 	if r.Method == http.MethodPost && p == "/api/edits" {
 		h.editsPost(w, r, v)
+		return
+	}
+	if r.Method == http.MethodPost && p == "/api/sharing" {
+		h.sharingPost(w, r, v, set)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -130,7 +168,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		return
 	case strings.HasPrefix(p, "/p/"):
-		h.Proxy.ServeToken(w, r, strings.TrimPrefix(p, "/p/"))
+		tok := strings.TrimPrefix(p, "/p/")
+		if msg := tracker.touch(v, streamRoot("p/"+tok), pol.perUser, pol.total); msg != "" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": msg})
+			return
+		}
+		h.Proxy.ServeToken(w, r, tok)
+		return
+	case p == "/api/sharing":
+		h.sharingGet(w, r, v, set)
 		return
 	}
 
@@ -167,7 +213,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/match":
 		h.match(w, r, c, set)
 	case "/api/play":
-		h.play(w, r, c, v, set)
+		h.play(w, r, c, v, set, pol)
 	case "/playlist.m3u":
 		h.playlist(w, r, c, v, set)
 	default:
@@ -182,6 +228,9 @@ func (h *Handler) state(w http.ResponseWriter, r *http.Request, c *xtream.Client
 		"can_link":   set.canLink(v),
 		"playback":   set.Playback,
 		"admin":      v.admin,
+	}
+	if pol := h.policyFor(r.Context(), v, set); pol.perUser > 0 && !v.admin {
+		out["stream_limit"] = pol.perUser
 	}
 	if c == nil {
 		msg := xtream.ErrNotConfigured.Error()
@@ -694,7 +743,7 @@ func browserFriendly(ext string) bool {
 }
 
 // play returns what the player should load for a channel, movie or episode.
-func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client, v viewer, set Settings) {
+func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client, v viewer, set Settings, pol policy) {
 	q := r.URL.Query()
 	typ := q.Get("type")
 	id := strings.TrimSpace(q.Get("id"))
@@ -799,6 +848,37 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be live, catchup, movie or episode"})
 		return
+	}
+	// A lookup for VLC/copy links only: no stream starts.
+	if q.Get("links") == "1" {
+		delete(out, "hls")
+		delete(out, "file")
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	// Count the stream against the person's limit (direct links can't be).
+	link, _ := out["hls"].(string)
+	if link == "" {
+		link, _ = out["file"].(string)
+	}
+	if root := streamRoot(link); root != "" {
+		title := strings.TrimSpace(q.Get("title"))
+		if n, _ := out["name"].(string); n != "" {
+			title = n
+		}
+		if title == "" {
+			title = map[string]string{"live": "Live channel", "catchup": "Catch-up", "movie": "Movie", "episode": "Episode"}[typ]
+		}
+		if typ == "catchup" {
+			title += " (catch-up)"
+		}
+		if len([]rune(title)) > 120 {
+			title = string([]rune(title)[:120])
+		}
+		if err := tracker.start(v, root, title, pol.perUser, pol.total); err != nil {
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
