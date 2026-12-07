@@ -143,6 +143,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.editsPost(w, r, v)
 		return
 	}
+	if r.Method == http.MethodPost && p == "/api/recents" {
+		h.recentsPost(w, r, v)
+		return
+	}
 	if r.Method == http.MethodPost && p == "/api/sharing" {
 		h.sharingPost(w, r, v, set)
 		return
@@ -187,6 +191,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := h.Client()
+	if p == "/api/recents" {
+		h.recentsGet(w, r, c, v)
+		return
+	}
 	if p == "/api/state" {
 		h.state(w, r, c, v, set)
 		return
