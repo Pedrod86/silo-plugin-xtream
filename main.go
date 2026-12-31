@@ -190,7 +190,7 @@ func (hostStore) Write(ctx context.Context, key string, value []byte) error {
 	return host.WriteInstanceState(ctx, key, value)
 }
 
-func main() {
+func newHandler(client func() *xtream.Client) *web.Handler {
 	sealer := web.NewSealer()
 	proxy := &web.Proxy{
 		Sealer: sealer,
@@ -203,25 +203,30 @@ func main() {
 			TLSHandshakeTimeout:   15 * time.Second,
 		}},
 		UserAgent: func() string {
-			if c := load().client; c != nil {
+			if c := client(); c != nil {
 				return c.UserAgent()
 			}
 			return xtream.DefaultUserAgent
 		},
 		Secrets: func() []string {
-			if c := load().client; c != nil {
+			if c := client(); c != nil {
 				return c.Secrets()
 			}
 			return nil
 		},
 	}
 	h := &web.Handler{
-		Client:   func() *xtream.Client { return load().client },
+		Client:   client,
 		Settings: func() web.Settings { return load().settings },
 		Sealer:   sealer,
 		Proxy:    proxy,
 		Store:    hostStore{},
 	}
+	return h
+}
+
+func main() {
+	h := &web.Providers{Default: newHandler(func() *xtream.Client { return load().client }), Store: hostStore{}, NewHandler: func(c *xtream.Client) *web.Handler { return newHandler(func() *xtream.Client { return c }) }}
 	runtime.ServeManifestWithOptions(manifestJSON, version,
 		runtime.CapabilityServers{HttpRoutes: routesServer{handler: h}},
 		runtime.WithConfigure(configure),

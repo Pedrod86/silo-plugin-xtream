@@ -15,7 +15,7 @@ import (
 
 // Recently watched channels, one list per Silo user and profile, kept in the
 // plugin's state on the Silo server so every device signed in as that person
-// (Silo+ on a phone and on a TV) shows the same "Recently watched" row.
+// (Omniplay on a phone and on a TV) shows the same "Recently watched" row.
 
 const (
 	recentsKey   = "recents"
@@ -99,7 +99,7 @@ func (h *Handler) saveRecentsLater() {
 func (h *Handler) recentsGet(w http.ResponseWriter, r *http.Request, c *xtream.Client, v viewer) {
 	recentStore.mu.Lock()
 	h.loadRecents(r.Context())
-	list := append([]Recent(nil), recentStore.lists[recentsOwner(v)]...)
+	list := append([]Recent(nil), recentStore.lists[scopedOwner(r.Context(), v)]...)
 	recentStore.mu.Unlock()
 	if c != nil && len(list) > 0 {
 		if items, err := h.items(r.Context(), c, xtream.Live); err == nil {
@@ -149,7 +149,7 @@ func (h *Handler) recentsPost(w http.ResponseWriter, r *http.Request, v viewer) 
 	if len(in.Name) > 200 {
 		in.Name = in.Name[:200]
 	}
-	owner := recentsOwner(v)
+	owner := scopedOwner(r.Context(), v)
 	recentStore.mu.Lock()
 	h.loadRecents(r.Context())
 	var list []Recent

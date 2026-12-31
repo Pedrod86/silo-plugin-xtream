@@ -22,6 +22,16 @@ Watch your IPTV subscription inside Silo. Enter the server URL, username and pas
 
 4. Open **Xtream IPTV** from Silo's menu.
 
+## Multiple providers (1.9.1)
+
+Keep your existing provider in **Admin → Plugins → Settings**. In the Xtream IPTV page, signed-in administrators can now press **Providers**, enter a name, server URL, username and password, and press **Save provider**. Repeat for additional subscriptions. A full `get.php` link is accepted too.
+
+The **Provider** menu lets users choose a subscription. Each provider keeps its own channels, category edits, favourites and recent channels; the original provider keeps its existing saved data. The **Panel → Sharing & limits** rules apply across all providers, including chosen users, end dates and stream limits. Adding a provider does not automatically widen access.
+
+Additional providers are saved through Silo's encrypted instance-state service. They survive plugin restarts. Saved passwords are never returned by the provider-management API; when editing, leave the password blank to keep it. Removing a provider removes it from the menu. Existing settings remain editable in Silo's plugin Settings.
+
+To update, upload the new zip over the existing plugin in Silo rather than removing it first, so your saved data stays attached. Adding providers needs a Silo version with encrypted plugin state. Viewers use up the connection allowance of whichever provider they pick.
+
 ### Other settings
 
 | Setting | What it does |
@@ -35,7 +45,7 @@ Watch your IPTV subscription inside Silo. Enter the server URL, username and pas
 
 ## Sharing and stream limits
 
-Admins get a **👥 Sharing** button at the top of the page (Silo+ can open it at `#share`).
+Admins get a **👥 Sharing** button at the top of the page (Omniplay can open it at `#share`).
 
 - **Share with**: *Admins only*, *Everyone signed in*, or *Only people I choose*. With the last one, tick **Can watch** next to each person. Silo doesn't tell plugins who its users are, so people appear in the list once they've opened the page; someone without access shows up as **Asked for access**.
 - **Streams per person**: how many streams someone can play at once, with a per-person override (or *No limit*). Admins are only limited if you set a limit on their row.
@@ -48,7 +58,7 @@ When someone starts one stream more than their limit, their oldest stream stops,
 
 Admins see **✎ Edit channels** on the Live TV tab. You can rename, reorder and hide channels and groups, move channels to another group, and make your own groups.
 
-Edits are saved on the Silo server, so the website, Silo+ on phone and TV, and the M3U playlists all show the same line-up. Hidden channels and groups disappear for everyone. Saving needs a Silo version that stores plugin data.
+Edits are saved on the Silo server, so the website, Omniplay on phone and TV, and the M3U playlists all show the same line-up. Hidden channels and groups disappear for everyone. Saving needs a Silo version that stores plugin data.
 
 ## How playback works
 
@@ -60,11 +70,11 @@ Silo plugin pages answer each request with one complete reply, so a plugin can't
 - The video comes from your provider to your Silo server, then to the viewer, so it uses your server's bandwidth. Choose **Direct from provider** to skip that. Browsers often block direct playback (mixed content or missing CORS headers), and the password shows up in the browser's network log.
 - Browsers can't play every file type. MP4 movies play; MKV, AVI and HEVC files often won't, so use **VLC** or **Download** for those.
 - Closing the player stops the stream, so it doesn't keep using one of your connections.
-- The page works in Silo's web app. Silo's TV and mobile apps don't show plugin pages; use the M3U button with an IPTV app (TiviMate, VLC, Kodi) on those devices.
+- The page works in Silo's web app and in Omniplay on phones and TVs. Silo's own TV and mobile apps don't show plugin pages; use the M3U button with an IPTV app (TiviMate, VLC, Kodi) there.
 
 Each viewer counts as one connection to your provider while they watch, and providers cut you off past your limit.
 
-Catch-up/timeshift and a full TV guide grid aren't in this version.
+Catch-up and the full TV guide grid are in the Omniplay app, not on this page.
 
 ## API
 
@@ -100,3 +110,5 @@ Needs Go 1.26 and `jq`. To make a release, push a tag that starts with `v`, for 
 ## License
 
 MIT. `web/hls.light.min.js` is hls.js 1.6.15, Apache-2.0.
+
+Build the install zip only with `make package`: Silo refuses to start a plugin whose packaged manifest differs from the built-in one in anything but version and checksum.

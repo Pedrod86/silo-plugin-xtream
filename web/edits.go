@@ -70,6 +70,7 @@ var editStore = editsState{loaded: map[xtream.Kind]bool{}, edits: map[xtream.Kin
 
 // edits returns the saved edits for a kind (nil when there are none).
 func (h *Handler) edits(ctx context.Context, k xtream.Kind) (*Edits, int) {
+	k = scopedKind(ctx, k)
 	editStore.mu.Lock()
 	defer editStore.mu.Unlock()
 	if editStore.loaded[k] || h.Store == nil || time.Now().Before(editStore.retry) {
@@ -341,6 +342,7 @@ func (h *Handler) editsPost(w http.ResponseWriter, r *http.Request, v viewer) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	k = scopedKind(r.Context(), k)
 	clean, _ := json.Marshal(e)
 	if err := h.Store.Write(r.Context(), editsKey(k), clean); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "Silo didn't save the edits: " + err.Error()})

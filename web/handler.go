@@ -26,6 +26,9 @@ var indexHTML []byte
 //go:embed hls.light.min.js
 var hlsJS []byte
 
+//go:embed providers.js
+var providersJS []byte
+
 // Prefix is the path segment every route lives under.
 const Prefix = "/xtream"
 
@@ -165,6 +168,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(indexHTML)
+		return
+	case p == "/providers.js":
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(providersJS)
 		return
 	case p == "/hls.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -790,7 +797,7 @@ func (h *Handler) play(w http.ResponseWriter, r *http.Request, c *xtream.Client,
 			out["link_hls"] = hlsURL
 			out["user_agent"] = c.UserAgent()
 		}
-		// The channel logo (through the proxy), for Silo+'s recently watched row.
+		// The channel logo (through the proxy), for Omniplay's recently watched row.
 		if items, err := h.items(r.Context(), c, xtream.Live); err == nil {
 			for _, it := range items {
 				if it.ID == id {

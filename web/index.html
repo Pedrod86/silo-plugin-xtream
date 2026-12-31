@@ -177,6 +177,9 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
 .manage h4{margin:14px 0 4px;font-size:13px;color:var(--mut)}
 .sh-f input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:inherit;font:inherit}
 #shTabs{margin-left:8px}
+ .provider-dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:16px;width:min(650px,calc(100% - 24px));max-height:85vh;overflow:auto;padding:20px}
+.provider-dialog::backdrop{background:#0009}.provider-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.provider-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}.provider-row strong{flex:1;min-width:100px}.provider-dialog label{display:grid;gap:5px;margin:12px 0}.provider-dialog input{width:100%;box-sizing:border-box;padding:10px;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px}#providerPicker{max-width:200px}#manageProviders[hidden],#providerPicker[hidden]{display:none}#providerNote{min-height:24px}
+@media(max-width:420px){.bar>.tabs{max-width:100%;flex-wrap:wrap}.bar>.tabs button{padding:7px 10px;font-size:14px}}
 </style>
 </head>
 <body>
@@ -185,11 +188,28 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     <h1><span class="logo">📡</span><span id="title">IPTV</span></h1>
     <div class="acct" id="acct"></div>
     <div class="spacer"></div>
+    <select id="providerPicker" aria-label="Provider" hidden></select>
+    <button class="btn sm" id="manageProviders" hidden>Providers</button>
     <button class="btn sm" id="refresh" title="Reload lists from your provider">↻ Refresh</button>
   </header>
   <div id="main"></div>
 </div>
 
+<dialog id="providerDialog" class="provider-dialog" aria-labelledby="providersHeading">
+  <div class="provider-heading"><h2 id="providersHeading">Providers</h2><button type="button" class="btn sm" id="providerDone">Done</button></div>
+  <p>Add subscriptions here, then use the existing Panel → Sharing &amp; limits to choose who can watch.</p>
+  <div id="providerRows"></div>
+  <form id="providerForm" autocomplete="off">
+    <h3 id="providerFormTitle">Add provider</h3><input type="hidden" name="id">
+    <label>Provider name<input name="name" required maxlength="80"></label>
+    <label>Server URL<input name="server" required placeholder="https://provider.example.com:8080"></label>
+    <label>Username<input name="username" autocomplete="off"></label>
+    <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="Leave blank when editing to keep the saved password"></label>
+    <label>User agent (optional)<input name="user_agent"></label>
+    <div class="provider-heading"><button class="btn" id="providerSave" type="submit">Save provider</button><button class="btn" id="providerNew" type="button">Add another</button></div>
+  </form>
+  <p id="providerNote" role="status"></p>
+</dialog>
 <div class="modal" id="detail"><div class="sheet" id="sheet"></div></div>
 
 <div class="player" id="player">
@@ -234,11 +254,13 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
 (function () {
   "use strict";
   var m = location.pathname.match(/^(.*\/xtream)(\/.*)?$/);
-  var BASE = m ? m[1] : location.pathname.replace(/\/$/, "");
+  var providerMatch = m && (m[2] || "").match(/^\/provider\/([^/]+)/);
+  var BASE = m ? m[1] + (providerMatch ? "/provider/" + providerMatch[1] : "") : location.pathname.replace(/\/$/, "");
+  var storagePrefix = "xtream:" + (providerMatch ? providerMatch[1] + ":" : "");
   var $ = function (id) { return document.getElementById(id); };
   var store = {
-    get: function (k, d) { try { var v = localStorage.getItem("xtream:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem("xtream:" + k, JSON.stringify(v)); } catch (e) {} }
+    get: function (k, d) { try { var v = localStorage.getItem(storagePrefix + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(storagePrefix + k, JSON.stringify(v)); } catch (e) {} }
   };
   var S = { state: null, tab: store.get("tab", "live"), cat: store.get("cat", {}), q: "", sort: store.get("sort", {}), items: [], total: 0, loading: false, gen: 0, epg: {}, favs: store.get("favs", {}) };
   var TABS = [["live", "Live TV"], ["movie", "Movies"], ["series", "Series"], ["fav", "Favourites"]];
@@ -372,7 +394,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   // ---------- channel order ----------
   // Channels keep the provider's order unless you reorder them. Each live
   // category, and the favourite channels, keep their own order in this
-  // browser (in Silo+ that's the app).
+  // browser (in Omniplay that's the app).
   function orderKey() { return S.tab === "fav" ? "order:fav" : "order:live:" + (S.cat.live || ""); }
   function savedOrder() { return store.get(orderKey(), null); }
   function canReorder() {
@@ -447,7 +469,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     shareFavs();
     return !!S.favs[k];
   }
-  // Silo+ keeps a copy of the favourite channels, so its Live TV menu can
+  // Omniplay keeps a copy of the favourite channels, so its Live TV menu can
   // open them straight in the player.
   function shareFavs() {
     if (!native || typeof native.favourites !== "function") return;
@@ -791,7 +813,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     return "<b>This channel won't play.</b><br><small style='color:var(--mut)'>" + esc(extra || "") + "<br>The channel may be offline, or your account may be at its connection limit." + (S.state.can_link ? " Try VLC." : "") + "</small>";
   }
 
-  // In the Silo+ app, channels and files play in its native player (hardware
+  // In the Omniplay app, channels and files play in its native player (hardware
   // or software decoding, volume, picture-in-picture, live scores).
   var native = window.SiloPlus && typeof window.SiloPlus.play === "function" ? window.SiloPlus : null;
   function nativePlay(items, index) {
@@ -1179,7 +1201,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     };
   }
   // On Silo's website, load Sports Hub's score ticker (it overlays playing
-  // video when switched on). Silo+ draws scores in its native player instead.
+  // video when switched on). Omniplay draws scores in its native player instead.
   if (!native) {
     fetch("/api/v2/settings/plugins", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -1281,7 +1303,7 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
 
   function panelPeople() {
     var d = SH.data, users = d.users || [], chosen = d.mode === "chosen";
-    if (!users.length) return '<div class="sh-card"><div class="empty">Nobody has opened ' + esc((S.state && S.state.name) || "IPTV") + " yet. People show up here once they open it in Silo or Silo+.</div></div>";
+    if (!users.length) return '<div class="sh-card"><div class="empty">Nobody has opened ' + esc((S.state && S.state.name) || "IPTV") + " yet. People show up here once they open it in Silo or Omniplay.</div></div>";
     return '<div class="sh-card">' + users.map(function (u) {
       var s = status(u), open = SH.open === u.id;
       var share = u.admin ? "" : chosen
@@ -1378,18 +1400,18 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
   loadState(false).then(function () {
     renderShell();
     shareFavs();
-    // Silo+ opens the page at #fav for Live TV › Favourites.
+    // Omniplay opens the page at #fav for Live TV › Favourites.
     if (location.hash === "#fav") {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       if (S.tab !== "fav") switchTab("fav");
     }
-    // Silo+ opens the page at #panel (or #share) for the IPTV panel.
+    // Omniplay opens the page at #panel (or #share) for the IPTV panel.
     if ((location.hash === "#share" || location.hash === "#panel") && S.state && S.state.admin) {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       openSharing();
       return;
     }
-    // Silo+ opens the page at #edit for the channel editor.
+    // Omniplay opens the page at #edit for the channel editor.
     if (location.hash === "#edit" && S.state && S.state.admin && S.state.configured) {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
       if (S.tab !== "live") switchTab("live");
@@ -1400,6 +1422,9 @@ body.tv .ed-b{padding:7px 10px;font-size:14px}
     if (first) first.focus({ preventScroll: true });
   });
 })();
+</script>
+<script>
+(function(){var match=location.pathname.match(/^(.*\/xtream)/);if(match){var script=document.createElement("script");script.src=match[1]+"/providers.js";document.body.appendChild(script);}})();
 </script>
 </body>
 </html>

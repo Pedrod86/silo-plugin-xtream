@@ -10,7 +10,7 @@ import (
 	"silo-plugin-xtream/xtream"
 )
 
-// match finds the channels showing a sports fixture, for Silo+'s "Sports on
+// match finds the channels showing a sports fixture, for Omniplay's "Sports on
 // TV" panel. Query:
 //
 //	a, b   names for each side, alternatives separated by |  (team sports)

@@ -1,6 +1,6 @@
 {
   "plugin_id": "community.xtream-iptv",
-  "version": "1.0.1",
+  "version": "1.9.1",
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
   "category": "Video/LiveTV",
@@ -9,7 +9,7 @@
     "summary": "Sign in with your IPTV provider's Xtream Codes details and watch live TV, movies and series inside Silo.",
     "description_markdown": "Watch your IPTV subscription in Silo using the Xtream Codes API that most providers give you.\n\n- **Live TV** with categories, search, channel logos, now/next programme info and channel up/down.\n- **Movies** and **Series** with posters, plots, seasons and episodes.\n- **Favourites** for channels, movies and shows.\n- Streams play **through your Silo server**, so an http-only provider still plays on an https Silo page.\n- **VLC**, copy-link and **M3U playlist** buttons for other players (admins only by default).\n\nYour password is stored as a secret setting and never reaches the browser unless you turn on direct links.",
     "setup_markdown": "1. Install the plugin and open its **Settings**.\n2. Enter your provider's **server URL** (with the port, e.g. `http://line.example.com:8080`), **username** and **password**. You can also paste a full `get.php?username=...&password=...` link into the server URL box.\n3. Choose who can use the page (**Admins only** by default).\n4. Open **Xtream IPTV** from the menu.",
-    "publisher_name": "Peter",
+    "publisher_name": "Pedrod86",
     "license_spdx": "MIT"
   },
   "supported_platforms": [
@@ -65,6 +65,18 @@
       "method": "POST",
       "path": "/xtream/api/sharing",
       "access": "admin"
+    },
+    {
+      "id": "providers",
+      "method": "POST",
+      "path": "/xtream/api/providers",
+      "access": "admin"
+    },
+    {
+      "id": "provider_edits",
+      "method": "POST",
+      "path": "/xtream/provider/*",
+      "access": "authenticated"
     }
   ],
   "global_config_schema": [
